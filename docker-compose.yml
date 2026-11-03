@@ -23,7 +23,7 @@ services:
     container_name: pendler-n8n
     restart: unless-stopped
     ports:
-      - "5678:5678"
+      - "5679:5678"
     environment:
       # Grundkonfiguration
       - N8N_HOST=localhost
