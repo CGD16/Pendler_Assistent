@@ -3,7 +3,6 @@
 
 # Lokale Daten und Datenbanken
 data/
-backups/
 *.sqlite
 *.db
 *.scv
