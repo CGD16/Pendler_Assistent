@@ -1,45 +1,53 @@
-services:
-  pendler-db:
-    image: postgres:16-alpine
-    container_name: pendler-db
-    restart: unless-stopped
-    env_file: .env
-    ports:
-      - "127.0.0.1:5433:5432"
-    volumes:
-      - pendler_pgdata:/var/lib/postgresql/data
-    networks:
-      - pendler-net
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  n8n-pendler:
-    image: n8nio/n8n:2.19.5
-    container_name: n8n-pendler
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:5679:5678"
-    environment:
-      - GENERIC_TIMEZONE=Europe/Berlin
-      - TZ=Europe/Berlin
-    volumes:
-      - n8n_pendler_data:/home/node/.n8n
-    networks:
-      - pendler-net
-    depends_on:
-      pendler-db:
-        condition: service_healthy
+version: '3.8'
 
 volumes:
-  pendler_pgdata:
-  n8n_pendler_data:
+  n8n_storage:
+  postgres_storage:
 
-networks:
-  pendler-net:
-    name: pendler-net
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pendler-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_storage:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
 
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: pendler-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      # Grundkonfiguration
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://localhost:5678/
+      
+      # n8n API Key
+      - N8N_API_KEY=${N8N_API_KEY}
+      
+      # PostgreSQL Anbindung
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=${POSTGRES_DB}
+      - DB_POSTGRESDB_USER=${POSTGRES_USER}
+      - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD}
 
-
+      # Externe API Keys (stehen in n8n über $env.VARIABLE bereit)
+      - GITHUB_ACCESS_TOKEN=${GITHUB_ACCESS_TOKEN}
+      - TANKERKOENIG_API_KEY=${TANKERKOENIG_API_KEY}
+      - ORS_API_KEY=${ORS_API_KEY}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+    volumes:
+      - n8n_storage:/home/node/.n8n
+    depends_on:
+      - postgres
