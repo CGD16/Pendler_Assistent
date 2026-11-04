@@ -37,6 +37,7 @@ services:
       - TZ=Europe/Berlin
       - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
       - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - N8N_REDACT_ARR_VALUE=false
       - N8N_API_KEY=${N8N_API_KEY}
 
       - DB_TYPE=postgresdb

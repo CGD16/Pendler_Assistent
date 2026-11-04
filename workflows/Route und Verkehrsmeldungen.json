@@ -1,0 +1,282 @@
+{
+  "name": "Route und Verkehrsmeldungen",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "05220cef-37b0-4734-94e3-5bf85afa8487",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7dc51b10-4ba5-47b7-9db3-12bb0c7d2b33",
+              "name": "start",
+              "value": "Bahnhofplatz 9, 90443 Nürnberg",
+              "type": "string"
+            },
+            {
+              "id": "766ccd6a-d9de-40e3-b5f2-69e88f7cb697",
+              "name": "ziel",
+              "value": "Bayerstraße 10A, 80335 München",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        208,
+        0
+      ],
+      "id": "6169a66a-7025-4194-8c7c-c9bc82327ef7",
+      "name": "Eingabe"
+    },
+    {
+      "parameters": {
+        "url": "https://api.openrouteservice.org/geocode/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "={{ $json.start }}"
+            },
+            {
+              "name": "size",
+              "value": "1"
+            },
+            {
+              "name": "boundary.country",
+              "value": "DE"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        416,
+        -80
+      ],
+      "id": "937d3d37-dc52-4399-90cc-255298ef0f48",
+      "name": "HTTP Request (start)",
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "Vm4PjYFkdMeMIO0H",
+          "name": "Query Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.openrouteservice.org/geocode/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "={{ $json.ziel }}"
+            },
+            {
+              "name": "size",
+              "value": "1"
+            },
+            {
+              "name": "boundary.country",
+              "value": "DE"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        416,
+        80
+      ],
+      "id": "923b2f6e-f811-42ce-bdd9-56e9f2535c44",
+      "name": "HTTP Request (ziel)",
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "Vm4PjYFkdMeMIO0H",
+          "name": "Query Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "bc4ed720-1fbe-4493-a9ae-65d267db174a",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ---------- Einstellungen ----------\nconst INTERVALL        = 15000;  // m  - Abschnittslänge\nconst ORT_RADIUS       = 5000;   // m  - Orte um den Messpunkt\nconst STRASSEN_ABSTAND = 2000;   // m  - alle x m Straßenkennung prüfen\nconst STRASSEN_RADIUS  = 30;     // m  - so nah muss die Straße an der Route liegen\nconst AUSFAHRT_RADIUS  = 250;    // m  - Ausfahrten entlang der Route\nconst LINIEN_ABSTAND   = 400;    // m  - Stützpunkte der vereinfachten Route\nconst MAX_ORTE         = 8;      // pro Abschnitt\n\n// ---------- Route einlesen (String oder Objekt) ----------\nlet raw = $input.first().json;\nif (typeof raw.data === 'string') raw = JSON.parse(raw.data);\nconst feature = raw.features[0];\nconst coords  = feature.geometry.coordinates;          // [lon, lat]\nconst summary = feature.properties.summary;\n\n// ---------- Hilfsfunktionen ----------\nconst rad = x => x * Math.PI / 180;\nfunction haversine(a, b) {                              // a, b = [lon, lat]\n  const R = 6371000;\n  const dLat = rad(b[1] - a[1]), dLon = rad(b[0] - a[0]);\n  const h = Math.sin(dLat / 2) ** 2 +\n            Math.cos(rad(a[1])) * Math.cos(rad(b[1])) * Math.sin(dLon / 2) ** 2;\n  return 2 * R * Math.asin(Math.sqrt(h));\n}\n\nconst cum = [0];\nfor (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + haversine(coords[i - 1], coords[i]));\nconst total = cum[cum.length - 1];\n\nfunction punktBei(d) {\n  let idx = cum.findIndex(c => c >= d);\n  if (idx < 0) idx = coords.length - 1;\n  return { d, lon: coords[idx][0], lat: coords[idx][1] };\n}\nfunction raster(abstand) {\n  const out = [];\n  for (let d = 0; d < total; d += abstand) out.push(punktBei(d));\n  out.push(punktBei(total));\n  return out;\n}\n\nconst punkte       = raster(INTERVALL).map(p => ({ ...p, km: Math.round(p.d / 100) / 10 }));\nconst strassenPkte = raster(STRASSEN_ABSTAND);\nconst linie        = raster(LINIEN_ABSTAND);\n\nconst typ = ref =>\n  /^A\\s?\\d+/i.test(ref) ? 'Autobahn' :\n  /^B\\s?\\d+/i.test(ref) ? 'Bundesstraße' :\n  /^(St|S)\\s?\\d+/i.test(ref) ? 'Staatsstraße' :\n  /^E\\s?\\d+/i.test(ref) ? 'Europastraße' : 'Sonstige';\n\n// ---------- Overpass-Query (ein Request für alles) ----------\nconst f = x => x.toFixed(5);\nconst linieStr = linie.map(p => `${f(p.lat)},${f(p.lon)}`).join(',');\n\nconst orteQ = punkte.map(p =>\n  `nwr[\"place\"~\"^(city|town|village)$\"](around:${ORT_RADIUS},${f(p.lat)},${f(p.lon)});`).join('\\n');\nconst strQ = strassenPkte.map(p =>\n  `way[\"highway\"~\"^(motorway|trunk|primary|secondary)$\"][\"ref\"](around:${STRASSEN_RADIUS},${f(p.lat)},${f(p.lon)});`).join('\\n');\n\nconst query = `[out:json][timeout:90];\n(${orteQ})->.orte;\n(${strQ})->.str;\nnode[\"highway\"=\"motorway_junction\"](around:${AUSFAHRT_RADIUS},${linieStr})->.ausf;\n.orte out center tags;\n.str out tags geom;\n.ausf out tags;`;\n\nlet elements = [];\nlet overpassFehler = null;\ntry {\n  const res = await this.helpers.httpRequest({\n    method: 'POST',\n    url: 'https://overpass-api.de/api/interpreter',\n    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'n8n-pendler-assistent' },\n    body: 'data=' + encodeURIComponent(query),\n    json: true,\n    timeout: 90000\n  });\n  elements = res.elements || [];\n} catch (err) {\n  overpassFehler = String(err.message || err);   // Graceful Degradation\n}\n\n// ---------- Elemente sortieren ----------\nconst orte = [], wege = [], ausfahrten = [];\nfor (const e of elements) {\n  const t = e.tags || {};\n  if (t.place) {\n    orte.push({\n      name: t.name, art: t.place,\n      einwohner: parseInt(t.population) || null,\n      plz: t.postal_code || null,\n      hoehe_m: t.ele ? parseFloat(t.ele) : null,\n      wikidata: t.wikidata || null,\n      wikipedia: t.wikipedia || null,\n      website: t.website || t['contact:website'] || null,\n      lat: e.lat ?? e.center?.lat, lon: e.lon ?? e.center?.lon\n    });\n  } else if (t.highway === 'motorway_junction') {\n    ausfahrten.push({ nr: t.ref || null, name: t.name || t['destination'] || null, lat: e.lat, lon: e.lon });\n  } else if (t.ref && e.geometry) {\n    wege.push({ refs: t.ref.split(';').map(s => s.trim()), geom: e.geometry });\n  }\n}\n\n// ---------- Ausfahrten: Position (km) auf der Route bestimmen ----------\nconst ausfMitKm = ausfahrten.map(a => {\n  let best = null, bd = Infinity;\n  for (const s of linie) {\n    const dd = haversine([a.lon, a.lat], [s.lon, s.lat]);\n    if (dd < bd) { bd = dd; best = s; }\n  }\n  return { ...a, d: best.d, km: Math.round(best.d / 100) / 10 };\n}).sort((a, b) => a.d - b.d);\n\n// ---------- Straßenkennung je Rasterpunkt ----------\nconst strassePunkt = strassenPkte.map(p => {\n  const refs = [];\n  for (const w of wege) {\n    const nah = w.geom.some(g => haversine([p.lon, p.lat], [g.lon, g.lat]) <= STRASSEN_RADIUS * 2);\n    if (nah) w.refs.forEach(r => { if (!refs.includes(r)) refs.push(r); });\n  }\n  return { d: p.d, refs };\n});\n\n// ---------- Abschnitte zusammenbauen ----------\nconst rang = { city: 0, town: 1, village: 2 };\nconst genannt = new Set();\n\nconst abschnitte = punkte.map((p, i) => {\n  const von = i === 0 ? -1 : punkte[i - 1].d;\n\n  const strassen = [];\n  strassePunkt.filter(s => s.d > von && s.d <= p.d).forEach(s =>\n    s.refs.forEach(r => { if (!strassen.find(x => x.ref === r)) strassen.push({ ref: r, typ: typ(r) }); }));\n\n  const ausf = ausfMitKm.filter(a => a.d > von && a.d <= p.d)\n    .map(a => ({ km: a.km, nr: a.nr, name: a.name }));\n\n  const nahe = orte\n    .filter(o => o.name && o.lat != null)\n    .map(o => ({ ...o, dist: haversine([p.lon, p.lat], [o.lon, o.lat]) }))\n    .filter(o => o.dist <= ORT_RADIUS && !genannt.has(o.name))\n    .sort((a, b) => (rang[a.art] - rang[b.art]) || ((b.einwohner || 0) - (a.einwohner || 0)) || (a.dist - b.dist))\n    .slice(0, MAX_ORTE);\n  nahe.forEach(o => genannt.add(o.name));\n\n  return {\n    km_ab_start: p.km,\n    km_bis_ziel: Math.round((total - p.d) / 100) / 10,\n    position: { lat: p.lat, lon: p.lon },\n    strassen,\n    wichtige_strassen: strassen.filter(s => ['Autobahn', 'Bundesstraße'].includes(s.typ)).map(s => s.ref),\n    ausfahrten: ausf,\n    orte: nahe.map(o => ({\n      name: o.name, art: o.art, einwohner: o.einwohner, plz: o.plz, hoehe_m: o.hoehe_m,\n      wikidata: o.wikidata, website: o.website,\n      entfernung_km: Math.round(o.dist / 100) / 10,\n      lat: o.lat, lon: o.lon\n    }))\n  };\n});\n\n// ---------- Lesbarer Text (z. B. für Telegram) ----------\nconst text = abschnitte.map(a => {\n  const ausf = a.ausfahrten.length\n    ? '\\n   🚪 ' + a.ausfahrten.map(x => `${x.nr ? 'AS ' + x.nr + ' ' : ''}${x.name || ''}`.trim()).join(' · ')\n    : '';\n  return `📍 km ${a.km_ab_start} (noch ${a.km_bis_ziel} km): ${a.wichtige_strassen.join(', ') || '–'}` +\n         `\\n   🏘️ ${a.orte.map(o => o.name).join(', ') || '–'}${ausf}`;\n}).join('\\n');\n\nreturn [{\n  json: {\n    distanz_km: Math.round(summary.distance / 100) / 10,\n    dauer_min: Math.round(summary.duration / 60),\n    overpassFehler,\n    abschnitte,\n    text\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1664,
+        0
+      ],
+      "id": "b5a0260a-4780-4682-b846-b67be4374598",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge liefert 2 Items: [0] = Start, [1] = Ziel\nconst items = $input.all();\n\nconst start = items[0].json.features[0];\nconst ziel  = items[1].json.features[0];\n\nreturn [{\n  json: {\n    startLabel: start.properties.label,\n    zielLabel:  ziel.properties.label,\n    body: {\n      coordinates: [\n        start.geometry.coordinates, // [lon, lat]\n        ziel.geometry.coordinates\n      ],\n      language: \"de\",\n      instructions: true\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        864,
+        0
+      ],
+      "id": "97db5d5a-147c-45f1-b311-1b37ab6ad1a7",
+      "name": "Start/Ziel"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openrouteservice.org/v2/directions/driving-car/geojson",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1088,
+        0
+      ],
+      "id": "a06a2bae-1baf-4603-afd0-75bec1550354",
+      "name": "HTTP Request_Coordinaten",
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "Vm4PjYFkdMeMIO0H",
+          "name": "Query Auth account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Eingabe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eingabe": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request (start)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request (ziel)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request (start)": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request (ziel)": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Start/Ziel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start/Ziel": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request_Coordinaten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request_Coordinaten": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "9298e5ec-6f27-4c1b-bd88-89931c26e2e5",
+  "meta": {
+    "instanceId": "9d2ad1c74246427039646077d47cd583060f8dd9a20b5398095b7ab3edf66221"
+  },
+  "id": "bmt9UcmX4gt3mLj9",
+  "tags": []
+}
