@@ -29,4 +29,11 @@ done
 curl -fs http://localhost:5679/healthz >/dev/null && ok "n8n antwortet auf :5679" || fail "n8n nicht erreichbar auf :5679"
 docker compose logs n8n 2>/dev/null | tail -50 | grep -qi "ENOTFOUND\|password authentication failed" && fail "DB-Fehler in n8n-Logs" || ok "Keine DB-Fehler in n8n-Logs"
 
+# 6. ORS API Key richtig eingeführt
+docker exec pendler-n8n sh -c 'test -n "$ORS_API_KEY" && echo "✅ ORS_API_KEY gesetzt" || echo "❌ fehlt"'
+
 echo; [ -z "$FAILED" ] && echo "Alles in Ordnung." || echo "Mindestens ein Check ist fehlgeschlagen."
+
+
+
+
