@@ -1,4 +1,5 @@
 // Oberfläche. Gerechnet wird in worker.js.
+import { PREISDIENST } from './config.js';
 const $ = id => document.getElementById(id);
 const zahl = (x, n = 1) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: n, minimumFractionDigits: n === 1 ? 0 : n });
 const dauer = min => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
@@ -16,6 +17,10 @@ const lies = (k, sonst) => { try { return JSON.parse(localStorage.getItem('pendl
 const merke = (k, v) => { try { localStorage.setItem('pendler.' + k, JSON.stringify(v)); } catch { /* privater Modus */ } };
 const auto = lies('auto', { sorte: 'E10', verbrauch: 7, liter: 40 });
 $('sorte').value = auto.sorte; $('verbrauch').value = auto.verbrauch; $('liter').value = auto.liter; $('key').value = lies('key', '');
+if (PREISDIENST) {                                                    // Preise ohne eigenen Key
+  $('keybereich').firstChild.textContent = 'Eigener Tankerkönig-Key (freiwillig)';
+  $('datenschutz-preise').textContent = ' Spritpreise laufen über einen Zwischendienst bei Cloudflare. Er bekommt nur den Umkreis an der Strecke, nicht deine Adressen. Mit eigenem Key fragt dein Browser direkt bei Tankerkönig an.';
+}
 let letzteAnfrage = lies('anfrage', 0), bereiche = lies('bereiche', []);
 
 // ---------- Karte ----------
@@ -123,7 +128,7 @@ const zeige = {
   anfrage() { letzteAnfrage = Date.now(); merke('anfrage', letzteAnfrage); },
   tanken({ sprit: s, bereich }) {
     if (bereich?.stations) {
-      bereiche = [{ ...bereich, zeit: Date.now() }, ...bereiche.filter(b => Date.now() - b.zeit < 18e5)].slice(0, 6); merke('bereiche', bereiche);
+      bereiche = [{ ...bereich, zeit: Date.now() - (bereich.alter_s || 0) * 1000 }, ...bereiche.filter(b => Date.now() - b.zeit < 18e5)].slice(0, 6); merke('bereiche', bereiche);
     }
     spritBereit();
     if (!s.bestaetigt) return $('preise').replaceChildren(p('leer', s.hinweis));
@@ -243,14 +248,14 @@ function spritBereit() {
 $('sprit').addEventListener('submit', e => {
   e.preventDefault();
   const key = $('key').value.trim();
-  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key)) {
+  if (!(PREISDIENST && !key) && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key)) {
     $('keybereich').open = true; $('key').focus();
     return $('preise').replaceChildren(p('leer', key ? 'Dieser Key hat nicht das richtige Format.' : 'Für Spritpreise brauchst du einen eigenen Tankerkönig-Key.'));
   }
   merke('key', key); merke('auto', { sorte: $('sorte').value, verbrauch: +$('verbrauch').value, liter: +$('liter').value });
   $('bestaetigen').disabled = true; $('preise').replaceChildren(p('leer', 'Preise werden geladen …'));
   letzteAnfrage = lies('anfrage', letzteAnfrage);
-  worker.postMessage({ typ: 'tanken', key, speicher: {
+  worker.postMessage({ typ: 'tanken', key, dienst: key ? '' : PREISDIENST, speicher: {
     bereiche: bereiche.filter(b => Date.now() - b.zeit < 18e5).map(({ zeit, ...b }) => ({ ...b, alter_s: Math.round((Date.now() - zeit) / 1000) })),
     letzte_anfrage_s: letzteAnfrage ? Math.round((Date.now() - letzteAnfrage) / 1000) : null,
     config: { fuel_type: $('sorte').value, consumption_l_per_100km: $('verbrauch').value, tank_liters: $('liter').value }

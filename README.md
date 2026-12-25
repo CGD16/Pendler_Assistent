@@ -131,6 +131,16 @@ Beide brechen ab oder überspringen die Datei, wenn sonst Änderungen verloren g
 | Wetter | [Open-Meteo](https://open-meteo.com) | Vorhersage, keine amtlichen Unwetterwarnungen |
 | Spritpreise | [Tankerkönig](https://www.tankerkoenig.de) | CC BY 4.0, Key nötig |
 
+### Spritpreise ohne eigenen Key
+
+Auf der Webseite brauchen Besucher einen eigenen Tankerkönig-Key, solange kein Zwischendienst eingerichtet ist. Der Dienst in `proxy/` ist ein Cloudflare Worker und hält den Key geheim. Nötig sind Node.js ab Version 22, ein kostenloses Cloudflare-Konto und `TANKERKOENIG_API_KEY` in `.env`:
+
+```bash
+./scripts/proxy_deploy.sh
+```
+
+Das Skript überträgt den Key als Geheimnis zu Cloudflare und trägt die Adresse des Dienstes in `docs/` ein. Alle Besucher teilen sich höchstens eine Anfrage pro Minute und 200 pro Tag, Preise werden 5 Minuten zwischengespeichert. Die erlaubte Webseite und das Tageslimit stehen in `proxy/wrangler.toml`.
+
 ### Regeln für Tankerkönig
 
 Der Dienst ist kostenlos und soll nicht unnötig belastet werden. Deshalb gilt im Projekt:

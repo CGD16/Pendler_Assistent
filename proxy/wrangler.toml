@@ -1,0 +1,16 @@
+name = "pendler-preise"
+main = "worker.js"
+compatibility_date = "2026-09-01"
+workers_dev = true
+
+[vars]
+ERLAUBT = "https://cgd16.github.io"   # nur diese Webseite darf Preise abrufen
+TAGESGRENZE = 200                     # Anfragen an Tankerkönig pro Tag
+
+[[durable_objects.bindings]]
+name = "TOR"
+class_name = "Tor"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Tor"]

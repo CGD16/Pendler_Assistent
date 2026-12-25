@@ -10,3 +10,8 @@ data/
 # Sonstiges
 *.log
 .DS_Store
+
+# Cloudflare Wrangler
+.wrangler/
+.dev.vars
+node_modules/

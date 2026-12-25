@@ -108,12 +108,22 @@ async function strecke({ start, ziel, startWahl, zielWahl }) {
 }
 
 // Wird nur nach dem Klick auf "Strecke stimmt" aufgerufen
-async function tanken({ speicher, key }) {
+async function tanken({ speicher, key, dienst }) {
   out.Eingabe[0].json.strecke_bestaetigt = true;
   out['Preisspeicher lesen'] = [{ json: speicher }];
   const plan = await node('Tankbereich wählen', out['Preisspeicher lesen']);
-  let antwort = plan;
-  if (plan[0].json.abrufen) {
+  let antwort = plan, geteilt = null;
+  if (plan[0].json.abrufen && dienst) {
+    const { umkreis } = plan[0].json;
+    let a;
+    try { a = await http({ url: `${dienst}/preise?${new URLSearchParams(umkreis)}` }); }
+    catch { a = { ok: false, message: 'Der Preisdienst antwortet gerade nicht.' }; }
+    if (!a.warten_s) melde('anfrage');                                // nur vertröstet: keine 5 Minuten Pause
+    if (a.ok) {                                                       // Preise anderer Besucher können bis zu 5 Minuten alt sein
+      geteilt = { ...umkreis, alter_s: a.alter_s, stations: a.stations };
+      speicher.bereiche.unshift(geteilt); plan[0].json.abrufen = false;
+    } else antwort = [{ json: a }];
+  } else if (plan[0].json.abrufen) {
     melde('anfrage');                                                 // Zeitpunkt merken, auch wenn der Abruf scheitert
     const { lat, lng, rad } = plan[0].json.umkreis;
     const q = new URLSearchParams({ lat, lng, rad, type: 'all', apikey: key });
@@ -121,7 +131,7 @@ async function tanken({ speicher, key }) {
     catch (e) { antwort = [{ json: { error: { message: e.message } } }]; }
   }
   const [erg] = await node('Günstig tanken', antwort);
-  melde('tanken', { sprit: erg.json.sprit, bereich: erg.json.speichern?.bereich || null });
+  melde('tanken', { sprit: erg.json.sprit, bereich: geteilt || erg.json.speichern?.bereich || null });
 }
 
 onmessage = async ({ data }) => {
