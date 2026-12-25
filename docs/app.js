@@ -1,7 +1,7 @@
 // Oberfläche. Gerechnet wird in worker.js.
-import { PREISDIENST } from './config.js?v=14917254';
-import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=14917254';
-import { verbindungen, puenktlich, ankunftStatus } from './oeffis.js?v=14917254';
+import { PREISDIENST } from './config.js?v=5f94a974';
+import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=5f94a974';
+import { verbindungen, puenktlich, ankunftStatus } from './oeffis.js?v=5f94a974';
 const $ = id => document.getElementById(id);
 const zahl = (x, n = 1) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: n, minimumFractionDigits: n === 1 ? 0 : n });
 const dauer = min => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
@@ -254,6 +254,7 @@ function zeigeCo2() {
     p('klein', 'Alle Werte gelten für eine Person und eine Fahrt. Bei den Öffis sind es Durchschnittswerte für Deutschland, Strom und Kraftstoff samt Herstellung.'));
 }
 // ---------- Bahn und Bus ----------
+const offeneFahrten = new Set();
 let oeffis = null, ausfaelle = [], oeffiAbbruch, oeffiPause;                                      // null: lädt noch, 'fehler' oder Liste
 async function ladeOeffis() {
   oeffiAbbruch?.abort(); oeffis = null; ausfaelle = []; $('oeffi-stand').hidden = true; zeigeOeffis();
@@ -293,9 +294,23 @@ function zeigeOeffis() {
   if (!oeffis.length) return $('oeffis').replaceChildren(p('leer', 'Keine Verbindung zu dieser Zeit mit höchstens 30 Minuten Fußweg zur Haltestelle gefunden.'));
   const melder = t => marke(puenktlich(t));
   const an = t => el('span', { class: !t.live ? '' : t.spaetAn > 0 ? 'stau' : 'gut' }, `an ${uhr(t.an)}`);
+  // Plus und Minus zwischen Einstieg und Ausstieg zeigen die Haltestellen dazwischen
+  const fahrt = t => {
+    if (!t.halte.length) return p('', `${t.von} → ${t.nach}, `, an(t));
+    const key = `${t.name}|${t.von}|${t.nach}`, n = t.halte.length;
+    const liste = el('ul', { class: 'halte' }, t.halte.map(h => el('li', {}, el('span', { class: 'zeit' }, uhr(h.zeit)), ` ${h.name}`, h.entfaellt ? ' (Halt entfällt)' : '')));
+    const knopf = el('button', { type: 'button', class: 'plus' });
+    const setze = auf => {
+      liste.hidden = !auf; knopf.textContent = auf ? '−' : '+'; knopf.setAttribute('aria-expanded', String(auf));
+      knopf.title = `${n === 1 ? '1 Haltestelle' : `${n} Haltestellen`} ${auf ? 'ausblenden' : 'anzeigen'}`; knopf.setAttribute('aria-label', knopf.title);
+      auf ? offeneFahrten.add(key) : offeneFahrten.delete(key);       // bleibt beim Aktualisieren offen
+    };
+    knopf.addEventListener('click', () => setze(liste.hidden)); setze(offeneFahrten.has(key));
+    return [p('', `${t.von} `, knopf, ` ${t.nach}, `, an(t)), liste];
+  };
   const kurz = v => [dauer(v.min), v.umstiege ? `${v.umstiege}× umsteigen` : 'ohne Umstieg'].join(' · ');
   const weg = v => el('ul', { class: 'liste' }, v.teile.filter(t => !t.zuFuss || t.min > 0).map(t => el('li', {}, el('span', { class: 'zeit' }, uhr(t.ab)), ` ${t.icon} `, t.zuFuss ? `${t.min} min zu Fuß` : el('strong', {}, t.name),
-    t.zuFuss ? '' : melder(t), t.zuFuss ? '' : p('', `${t.von} → ${t.nach}, `, an(t)))));
+    t.zuFuss ? '' : melder(t), t.zuFuss ? '' : fahrt(t))));
   const beste = empfehlung(), andere = oeffis.filter(v => v !== beste);
   const w = wunsch(), frueh = w.art === 'an' && w.ms - beste.an > 3600000;
   $('oeffis').replaceChildren(...losfahren(+beste.ab, +beste.an, kurz(beste), ankunftStatus(beste)), frueh ? p('ereignis', `Eine spätere Verbindung, die noch bis ${uhr(w.ms)} Uhr ankommt, wurde nicht gefunden.`) : '', weg(beste),
@@ -429,14 +444,14 @@ let worker, fertig = false, spritEbene;
 function zuruecksetzen() {
   oeffiAbbruch?.abort(); worker?.terminate(); worker = null; fertig = false; spritEbene?.remove(); spritEbene = null;
   for (const id of ['status', 'fehler']) $(id).hidden = true;
-  rast = preise = null; lage = null; verkehrUhr = ''; clearTimeout(verkehrPause); verkehrEbene?.remove(); verkehrEbene = null; $('verkehr-neu').hidden = true;
+  offeneFahrten.clear(); rast = preise = null; lage = null; verkehrUhr = ''; clearTimeout(verkehrPause); verkehrEbene?.remove(); verkehrEbene = null; $('verkehr-neu').hidden = true;
   $('ergebnis').classList.add('nur-karte'); ebene?.remove(); ebene = null; linie = []; ausrichten();
   $('preise').replaceChildren(); $('auto-zeit').replaceChildren(); $('verkehr-hinweis').hidden = true;
   for (const id of ['fahrt', 'verkehr', 'rast']) $(id).replaceChildren(p('leer', 'Wird geladen …'));
 }
 $('suche').addEventListener('submit', e => {
   e.preventDefault(); zuruecksetzen(); for (const zu of Object.values(schliesse)) zu();
-  worker = new Worker('worker.js?v=14917254', { type: 'module' });
+  worker = new Worker('worker.js?v=5f94a974', { type: 'module' });
   worker.onmessage = ({ data }) => zeige[data.schritt](data.daten);
   worker.onerror = () => zeige.fehler({ bei: 'strecke', text: 'Die Berechnung konnte nicht gestartet werden. Bitte die Seite neu laden.' });
   worker.postMessage({ typ: 'strecke', start: $('start').value.trim(), ziel: $('ziel').value.trim(), startWahl: wahl.start, zielWahl: wahl.ziel, zeit: wunsch() });

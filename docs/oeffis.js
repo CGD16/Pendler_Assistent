@@ -23,6 +23,8 @@ function abschnitt(l) {
   const g = zuFuss ? 0 : regional ? NAH : NACH_ART[l.mode] ?? null, km = kilometer(l.legGeometry);
   return { zuFuss, name: ['BUS', 'COACH'].includes(l.mode) && /^\w{1,5}$/.test(name) ? `Bus ${name}` : l.mode === 'TRAM' ? `Tram ${name}` : name || 'Linie', icon: zuFuss ? '🚶' : ICON[l.mode] || '🚆',
     von: l.from.name, nach: l.to.name, ab: new Date(l.startTime), an: new Date(l.endTime), min: Math.round(l.duration / 60), km, kg: g == null ? null : g * km / 1000,
+    halte: (l.intermediateStops || []).map(h => ({ name: h.name, zeit: new Date(h.departure || h.arrival), entfaellt: !!h.cancelled }))
+      .filter((h, i, alle) => !i || h.name !== alle[i - 1].name),
     live: !!l.realTime, ausfall: !!(l.cancelled || l.from.cancelled || l.to.cancelled), spaetAb: minuten(l.startTime, l.scheduledStartTime), spaetAn: minuten(l.endTime, l.scheduledEndTime) };
 }
 // Pünktlichkeit einer Linie: [Klasse, Text]

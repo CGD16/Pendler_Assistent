@@ -1,11 +1,11 @@
 :root {
   --blau: #1251a3; --blau-tief: #0c3c7c; --auf-blau: #fff;
-  --grund: #eef1f2; --flaeche: #fff; --text: #16202a; --leise: #54616d; --linie: #d3dade;
+  --grund: #eef1f2; --flaeche: #fff; --text: #16202a; --leise: #54616d; --linie: #d3dade; --hell: #87929b;
   --link: #1251a3; --warn: #9a3a06; --rot: #b3261e; --warn-grund: #fdeee2; --gut: #1b6b41;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --grund: #11171c; --flaeche: #1a2229; --text: #e6ebee; --leise: #a0acb5; --linie: #323d46; --link: #8ab8f5; --warn: #ffb27d; --rot: #ff8f86; --warn-grund: #3a2416; --gut: #7fd3a5; }
+  :root { --grund: #11171c; --flaeche: #1a2229; --text: #e6ebee; --leise: #a0acb5; --linie: #323d46; --hell: #75818b; --link: #8ab8f5; --warn: #ffb27d; --rot: #ff8f86; --warn-grund: #3a2416; --gut: #7fd3a5; }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -84,6 +84,12 @@ h3 { margin: 0 0 .7rem; font-size: 1.2rem; }
 .puls.puenktlich { color: var(--gut); }
 .gut { color: var(--gut); font-weight: 600; }
 .puls.unklar { color: var(--leise); font-weight: 400; }
+button.plus { width: 1.5rem; height: 1.5rem; min-height: 0; padding: 0; margin: 0 .15rem; border: 1px solid var(--link); border-radius: 50%; background: transparent; color: var(--link); font-size: 1.05rem; font-weight: 600; line-height: 1; vertical-align: middle; position: relative; }
+button.plus::after { content: ""; position: absolute; inset: -.6rem; }   /* größere Fläche für den Finger */
+.halte { list-style: none; margin: .4rem 0 .2rem; padding: 0; color: var(--hell); font-size: .92rem; }
+.halte[hidden] { display: none; }
+.halte li { padding: .1rem 0; border: 0; }
+.halte .zeit { color: inherit; font-weight: 400; }
 button.link:disabled { opacity: .55; cursor: default; }
 .verbindung { border-top: 1px solid var(--linie); }
 .verbindung small { display: block; font-size: .9rem; font-weight: 400; color: var(--text); overflow-wrap: anywhere; }
