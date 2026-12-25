@@ -72,7 +72,7 @@ const zeige = {
     min = r.min; km = r.km;
     $('ergebnis').classList.remove('nur-karte'); fakten(); zeigeKarte(r.linie, r.km);
     pin(linie[0], 'S', `Start: ${adressen.start.label}`); pin(linie[linie.length - 1], 'Z', `Ziel: ${adressen.ziel.label}`);
-    spritBereit(); zeigeCo2(); ladeOeffis();
+    spritBereit(); ladeOeffis();
   },
   verkehr(v) {
     min = v.min; fakten(v.verzoegerung_min);
@@ -162,33 +162,36 @@ const zeige = {
 let wagen = null, eigen = lies('eigen', false);                       // eigen: Verbrauch selbst eingetragen, geht vor Modellwert
 const ohneSprit = () => !!wagen && !kraftstoff(wagen);
 function zeigeCo2() {
-  zeigeOeffis();
   if (!linie.length) return;
-  const text = $('wagen').value.trim(), l100 = +$('verbrauch').value, sorte = $('sorte').value;
-  const kg = x => `${zahl(x)} kg`, gross = x => p('co2-zahl', `${kg(x)} CO₂`);
+  const text = $('wagen').value.trim(), l100 = +$('verbrauch').value, sorte = $('sorte').value, kg = x => `${zahl(x)} kg`;
+  const modell = wagen && !(eigen && !ohneSprit()), c = modell ? fuerStrecke(wagen, km) : mitVerbrauch(sorte, l100, km);
+  if (!c) return $('co2').replaceChildren(p('leer', 'CO₂ ist gerade nicht berechenbar.'));
+  // Auto mit Herstellung von Kraftstoff oder Strom, sonst wäre der Vergleich mit den Öffis nicht fair
+  const auto = gesamt(c, modell ? kraftstoff(wagen) === 'Diesel' : sorte === 'Diesel');
+  const v = Array.isArray(oeffis) ? oeffis.filter(x => x.kg != null).sort((a, b) => a.min - b.min)[0] : null;      // schnellste Verbindung
+  const max = Math.max(auto, v?.kg || 0), weniger = v ? auto - v.kg : 0;
+  const balken = (name, wert, klasse) => el('div', { class: `balken ${klasse}` }, el('span', {}, name), el('strong', {}, `${kg(wert)} CO₂`), el('i', { style: `width:${Math.max(1, wert / max * 100)}%` }));
+  $('co2').replaceChildren(balken(`Auto: ${modell ? wagen.text : `${zahl(l100)} l/100 km ${sorte}`}`, auto, 'auto'), v ? balken('Öffis', v.kg, 'oeffi') : p('leer', oeffis ? 'Für die Öffis liegt kein Wert vor.' : 'Öffis werden geladen …'),
+    !v ? '' : weniger > 0 ? p('ruhig', `Mit den Öffis sparst du auf dieser Fahrt ${kg(weniger)} CO₂, das sind ${Math.round(weniger / auto * 100)} % weniger.`) : p('leer', 'Das Auto verursacht auf dieser Fahrt nicht mehr CO₂ als die Öffis.'),
+    text && !wagen ? p('klein', `„${text}“ ist nicht ausgewählt. Bitte oben einen Vorschlag anklicken. Die Liste enthält Neuwagen aus ${jahrgaenge()}. Fehlt dein Auto, trägst du den Verbrauch ein.`)
+      : !wagen ? p('klein', 'Für dein Auto wählst du oben das Modell oder trägst den Verbrauch ein.') : '');
+
+  // Einzelheiten zum Aufklappen
   const aendern = el('button', { type: 'button', class: 'link' }, 'Verbrauch ändern');
   aendern.addEventListener('click', () => $('verbrauch').focus());
-  if (wagen && !(eigen && !ohneSprit())) {
-    const c = fuerStrecke(wagen, km);
-    if (c.art === 'strom') return $('co2').replaceChildren(gross(c.kg), p('', `bei der Stromerzeugung, 0 kg aus dem Auspuff. ${wagen.text}, ${zahl(c.kwh)} kWh.`),
-      p('klein', `Normverbrauch (WLTP) und deutscher Strommix 2025 mit ${c.strommix} g CO₂ je kWh. Mit Ökostrom ist es weniger, im Winter und bei hohem Tempo mehr.`));
-    return $('co2').replaceChildren(gross(c.kg), p('', `${c.art === 'alltag' ? 'im Alltag geschätzt' : `nach Norm (${c.norm_name})`}. ${wagen.text}, ${Math.round(c.g)} g/km, ca. ${zahl(c.liter)} l.`),
-      wagen.nefz ? p('ereignis', `NEFZ ist die alte Messnorm. Sie liegt meist deutlich unter dem Alltag${c.plugin ? ', bei Plug-in-Hybriden ganz besonders' : ''}. Genauer wird es mit deinem echten Verbrauch.`) : '',
-      wagen.nefz ? '' : c.plugin ? p('ereignis', `Der Normwert von ${kg(c.norm)} gilt nur, wenn du sehr oft lädst. Laut EU-Kommission stoßen Plug-in-Hybride im Alltag im Schnitt 100 g/km mehr aus. Der Ladestrom ist nicht mitgerechnet.`)
-        : p('klein', [c.art === 'alltag' && `Nach Norm (WLTP) ${kg(c.norm)}`, c.von !== c.bis && `${c.art === 'alltag' ? 'je' : 'Je'} nach Motor ${kg(c.von)} bis ${kg(c.bis)}`].filter(Boolean).join(', ') + '.',
-          c.mehr ? ` Laut EU-Kommission sind es im Alltag im Schnitt ${zahl(c.mehr)} % mehr.` : ''),
-      c.art === 'alltag' || wagen.nefz ? p('klein', 'Du kennst deinen echten Verbrauch? ', aendern) : '');
-  }
-  const c = mitVerbrauch(sorte, l100, km);
-  $('co2').replaceChildren(...(c ? [gross(c.kg), p('', `bei ${zahl(l100)} l/100 km ${sorte}, ${Math.round(c.g)} g/km, zusammen ca. ${zahl(c.liter)} l.`)] : [p('leer', 'CO₂ ist gerade nicht berechenbar.')]),
-    p('klein', wagen ? `Gerechnet mit deinem Verbrauch statt dem Modellwert für ${wagen.text}. `
-      : text ? `„${text}“ ist nicht ausgewählt. Bitte oben einen Vorschlag anklicken. Die Liste enthält Neuwagen aus ${jahrgaenge()}. Fehlt dein Auto, trägst du den Verbrauch ein. `
-      : 'Für dein Auto wählst du oben das Modell oder trägst den Verbrauch ein. ', aendern));
+  const zeilen = c.art === 'strom' ? [p('', `Auto: ${zahl(c.kwh)} kWh, 0 kg aus dem Auspuff, ${kg(auto)} bei der Stromerzeugung.`),
+      p('klein', 'Normverbrauch (WLTP) mit deutschem Durchschnittsstrom. Mit Ökostrom ist es weniger, im Winter und bei hohem Tempo mehr.')]
+    : [p('', `Auto: ${kg(c.kg)} aus dem Auspuff (${Math.round(c.g)} g/km, ca. ${zahl(c.liter)} l) und ${kg(auto - c.kg)} für die Herstellung des Kraftstoffs.`),
+      !modell ? p('klein', wagen ? `Gerechnet mit deinem Verbrauch statt dem Modellwert für ${wagen.text}.` : 'Gerechnet mit dem Verbrauch unter „Günstig tanken“.')
+        : wagen.nefz ? p('ereignis', `Gerechnet mit der alten Messnorm NEFZ. Sie liegt meist deutlich unter dem Alltag${c.plugin ? ', bei Plug-in-Hybriden ganz besonders' : ''}. Genauer wird es mit deinem echten Verbrauch.`)
+        : c.plugin ? p('ereignis', `Der Normwert von ${kg(c.norm)} aus dem Auspuff gilt nur, wenn du sehr oft lädst. Laut EU-Kommission stoßen Plug-in-Hybride im Alltag im Schnitt 100 g/km mehr aus. Der Ladestrom ist nicht mitgerechnet.`)
+        : p('klein', `Nach Norm (WLTP) wären es ${kg(c.norm)} aus dem Auspuff${c.von !== c.bis ? `, je nach Motor ${kg(c.von)} bis ${kg(c.bis)}` : ''}.${c.mehr ? ` Laut EU-Kommission sind es im Alltag im Schnitt ${zahl(c.mehr)} % mehr, das ist eingerechnet.` : ''}`),
+      p('klein', 'Du kennst deinen echten Verbrauch? ', aendern)];
+  $('co2-einzelheiten').replaceChildren(...zeilen, v ? p('', `Öffis: ${v.linien.map(t => t.name).join(' → ')}, die schnellste der angezeigten Verbindungen.`) : '',
+    p('klein', 'Alle Werte gelten für eine Person und eine Fahrt. Bei den Öffis sind es Durchschnittswerte für Deutschland, Strom und Kraftstoff samt Herstellung.'));
 }
-// ---------- Bahn und Bus, mit Vergleich zum Auto ----------
+// ---------- Bahn und Bus ----------
 let oeffis = null, oeffiAbbruch;                                      // null: lädt noch, 'fehler' oder Liste
-$('personen').value = lies('personen', 1);
-$('personen').addEventListener('input', () => { if ($('personen').checkValidity()) { merke('personen', +$('personen').value); zeigeOeffis(); } });
 // Vorschlag für die Wunschzeit: nächster Werktag, Abfahrt 7 Uhr oder Ankunft 8 Uhr
 const alsEingabe = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 $('wann').addEventListener('change', () => {
@@ -214,7 +217,7 @@ async function ladeOeffis() {
 }
 function zeigeOeffis() {
   if (!linie.length) return;
-  $('vergleich').replaceChildren();
+  zeigeCo2();
   if (!Array.isArray(oeffis)) return $('oeffis').replaceChildren(p('leer', oeffis ? 'Verbindungen sind gerade nicht abrufbar.' : 'Verbindungen werden geladen …'));
   if (!oeffis.length) return $('oeffis').replaceChildren(p('leer', 'Keine Verbindung zu dieser Zeit mit höchstens 30 Minuten Fußweg zur Haltestelle gefunden.'));
   const heute = new Date().toDateString(), uhr = d => d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -228,19 +231,6 @@ function zeigeOeffis() {
     d.open = !!offen[i];
     return d;
   }));
-  // Vergleich mit der schnellsten Verbindung, für die CO2 bekannt ist
-  const auto = autoGesamt(), v = oeffis.filter(x => x.kg != null).sort((a, b) => a.min - b.min)[0], n = Math.max(1, +$('personen').value || 1);
-  if (!v || auto == null) return;
-  const jeKopf = auto / n, weniger = jeKopf - v.kg, max = Math.max(jeKopf, v.kg);
-  const balken = (name, kg, klasse) => el('div', { class: `balken ${klasse}` }, el('span', {}, name), el('strong', {}, `${zahl(kg)} kg`), el('i', { style: `width:${Math.max(1, kg / max * 100)}%` }));
-  $('vergleich').replaceChildren(balken(n > 1 ? `Auto, je Person bei ${n}` : 'Auto, allein', jeKopf, 'auto'), balken('Öffis', v.kg, 'oeffi'),
-    p(weniger > 0 ? 'ruhig' : 'leer', weniger > 0 ? `Mit den Öffis sparst du auf dieser Fahrt ${zahl(weniger)} kg CO₂, das sind ${Math.round(weniger / jeKopf * 100)} % weniger.` : 'Mit dem Auto entsteht hier je Person nicht mehr CO₂ als mit den Öffis.'));
-}
-// Auto mit Herstellung von Kraftstoff oder Strom, sonst wäre der Vergleich mit der Bahn nicht fair
-function autoGesamt() {
-  if (wagen && !(eigen && !ohneSprit())) return gesamt(fuerStrecke(wagen, km), kraftstoff(wagen) === 'Diesel');
-  const c = mitVerbrauch($('sorte').value, +$('verbrauch').value, km);
-  return c && gesamt(c, $('sorte').value === 'Diesel');
 }
 
 function nimmWagen(a) {

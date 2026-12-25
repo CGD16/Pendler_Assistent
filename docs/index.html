@@ -38,17 +38,14 @@
     </section>
     <div class="spalten">
       <div class="links">
-        <section aria-labelledby="t-co2"><h3 id="t-co2">CO₂ auf dieser Strecke</h3><div id="co2" aria-live="polite"></div></section>
-        <section aria-labelledby="t-oeffis"><h3 id="t-oeffis">Auto oder Öffis?</h3>
-          <div id="vergleich" aria-live="polite"></div>
-          <label class="personen">Personen im Auto<input id="personen" type="number" min="1" max="9" step="1" inputmode="numeric" required></label>
+        <section aria-labelledby="t-co2"><h3 id="t-co2">CO₂ auf dieser Strecke</h3><div id="co2" aria-live="polite"></div><details><summary>So setzt sich das zusammen</summary><div id="co2-einzelheiten"></div></details></section>
+        <section aria-labelledby="t-oeffis"><h3 id="t-oeffis">Mit Bahn und Bus</h3>
           <form id="reisezeit">
             <label>Wann?<select id="wann"><option value="jetzt">Jetzt losfahren</option><option value="ab">Abfahrt ab</option><option value="an">Ankunft bis</option></select></label>
             <label id="wann-zeit" hidden>Datum und Uhrzeit<input id="zeitpunkt" type="datetime-local"></label>
             <button type="submit" id="zeit-suchen" hidden>Suchen</button>
           </form>
           <div id="oeffis" aria-live="polite"></div>
-          <p class="klein">CO₂ je Person für diese Fahrt, bei den Öffis für die schnellste Verbindung mit Durchschnittswerten für Deutschland. Anders als oben ist beim Auto auch die Herstellung von Kraftstoff oder Strom eingerechnet, so wie bei den Öffis.</p>
         </section>
         <section aria-labelledby="t-fahrt"><h3 id="t-fahrt">Fahrt und Wetter</h3><div id="fahrt"></div></section>
         <section aria-labelledby="t-verkehr"><h3 id="t-verkehr">Verkehr</h3><div id="verkehr"></div></section>
