@@ -26,6 +26,18 @@ Google Maps leitet dich *während* der Fahrt. Der Pendler-Assistent beantwortet 
 | Webseite für beliebige Strecken | ✅ |
 | Kalender | ⏳ geplant |
 
+### Ideen für die nächsten Schritte
+
+Noch nicht eingebaut, sortiert nach Nutzen für den Zweck des Projekts:
+
+| Funktion | Nutzen | Aufwand |
+| :--- | :--- | :--- |
+| **1. Kosten pro Fahrt** | Neben dem CO₂ steht, was der Sprit für die Strecke kostet. Verbrauch und Preise sind schon da. | klein |
+| **2. Fahrrad bei kurzen Strecken** | Bis etwa 10 km erscheint „Fahrrad: 25 min, 0 kg CO₂ unterwegs“ als dritter Balken. Gerade kurze Autofahrten lassen sich so ersetzen. | klein bis mittel |
+| **3. Klare Empfehlung** | Ein Satz ganz oben, zum Beispiel: „Heute lieber mit der Bahn: 20 min länger, aber 30 kg CO₂ weniger.“ | mittel |
+| **4. Park and Ride** | Mit dem Auto zum Bahnhof, dann mit dem Zug weiter. Hilft auf dem Land, wo der Bus selten fährt. | mittel bis groß |
+| **5. Tägliche Nachricht per Telegram** | Morgens kommen Stau, Verspätungen und Empfehlung aufs Handy. Dafür ist n8n gut geeignet, der Rechner muss dann aber laufen. | mittel |
+
 ## Webseite
 
 Die Seite in `docs/` läuft komplett im Browser, ohne n8n und ohne eigenen Server. Nur die Spritpreise laufen über einen kleinen Zwischendienst. Sie zeigt Karte, CO₂-Vergleich, Bahn und Bus, Verkehr, Wetter mit aufklappbarer Ortsliste, Raststätten und Spritpreise.
