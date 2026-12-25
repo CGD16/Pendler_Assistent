@@ -19,6 +19,7 @@
       <div class="feld"><label for="start">Start</label><input id="start" name="start" required maxlength="200" placeholder="Straße 1, 90443 Nürnberg" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="start-liste"><ul id="start-liste" class="vorschlaege" role="listbox" aria-label="Vorschläge für Start" hidden></ul></div>
       <button type="button" id="tauschen" class="leise" aria-label="Start und Ziel tauschen" title="Start und Ziel tauschen">⇄</button>
       <div class="feld"><label for="ziel">Ziel</label><input id="ziel" name="ziel" required maxlength="200" placeholder="Straße 1, 80335 München" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ziel-liste"><ul id="ziel-liste" class="vorschlaege" role="listbox" aria-label="Vorschläge für Ziel" hidden></ul></div>
+      <div class="feld" id="wagen-feld"><label for="wagen">Auto (freiwillig, für CO₂)</label><input id="wagen" maxlength="80" placeholder="Marke und Modell, z. B. VW Golf" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="wagen-liste"><ul id="wagen-liste" class="vorschlaege" role="listbox" aria-label="Vorschläge für Auto" hidden></ul></div>
       <button type="submit" id="los">Strecke prüfen</button>
     </form>
     <p class="beispiel">Nur zum Ausprobieren? <button type="button" id="beispiel" class="link">Nürnberg → München laden</button></p>
@@ -37,12 +38,13 @@
     </section>
     <div class="spalten">
       <div class="links">
+        <section aria-labelledby="t-co2"><h3 id="t-co2">CO₂ auf dieser Strecke</h3><div id="co2" aria-live="polite"></div></section>
         <section aria-labelledby="t-fahrt"><h3 id="t-fahrt">Fahrt und Wetter</h3><div id="fahrt"></div></section>
         <section aria-labelledby="t-verkehr"><h3 id="t-verkehr">Verkehr</h3><div id="verkehr"></div></section>
         <section aria-labelledby="t-sprit"><h3 id="t-sprit">Günstig tanken</h3>
           <form id="sprit">
             <p id="sprit-info">Stimmen Start und Ziel? Erst dann werden Preise abgefragt. Das schont den kostenlosen Dienst Tankerkönig.</p>
-            <div class="felder">
+            <div class="felder" id="tankfelder">
               <label>Kraftstoff<select id="sorte"><option>E10</option><option>E5</option><option>Diesel</option></select></label>
               <label>Verbrauch (l/100 km)<input id="verbrauch" type="number" min="1" max="40" step="0.1" required></label>
               <label>Tankmenge (l)<input id="liter" type="number" min="1" max="200" step="1" required></label>
@@ -64,8 +66,8 @@
 
 <footer class="innen">
   <p>Alle Angaben ohne Gewähr. Das Wetter ist eine Vorhersage, keine amtliche Warnung. Verkehrsmeldungen gibt es nur für Autobahnen.</p>
-  <p>Daten: © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap-Mitwirkende</a> (ODbL) über Photon, OSRM und Overpass · <a href="https://autobahn.api.bund.dev" rel="noopener">Autobahn-API</a> · <a href="https://open-meteo.com" rel="noopener">Open-Meteo</a> (CC BY 4.0) · <a href="https://www.tankerkoenig.de" rel="noopener">Tankerkönig</a> (CC BY 4.0)</p>
-  <p>Datenschutz: Dein Browser sendet Adressen und Streckenpunkte direkt an die genannten Dienste, für die Vorschläge schon beim Tippen ab 3 Zeichen an Photon. Adressen werden nicht gespeichert.<span id="datenschutz-preise"></span></p>
+  <p>Daten: © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap-Mitwirkende</a> (ODbL) über Photon, OSRM und Overpass · <a href="https://autobahn.api.bund.dev" rel="noopener">Autobahn-API</a> · <a href="https://open-meteo.com" rel="noopener">Open-Meteo</a> (CC BY 4.0) · <a href="https://www.tankerkoenig.de" rel="noopener">Tankerkönig</a> (CC BY 4.0) · Automodelle: <a href="https://co2cars.apps.eea.europa.eu" rel="noopener">Europäische Umweltagentur</a>, neue Pkw in Deutschland 2025, vorläufig, je Modell zusammengefasst (CC BY 4.0) · Alltagsverbrauch: <a href="https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:52024DC0122" rel="noopener">EU-Kommission</a> · Strommix: <a href="https://www.umweltbundesamt.de/themen/klima-energie/energieversorgung/strom-waermeversorgung-in-zahlen" rel="noopener">Umweltbundesamt</a></p>
+  <p>Datenschutz: Dein Browser sendet Adressen und Streckenpunkte direkt an die genannten Dienste, für die Vorschläge schon beim Tippen ab 3 Zeichen an Photon. Adressen werden nicht gespeichert. Dein Auto merkt sich nur dieser Browser.<span id="datenschutz-preise"></span></p>
 </footer>
 <noscript><p class="innen">Diese Seite braucht JavaScript.</p></noscript>
 <script src="vendor/leaflet/leaflet.js"></script>

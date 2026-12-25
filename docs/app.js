@@ -1,5 +1,6 @@
 // Oberfläche. Gerechnet wird in worker.js.
 import { PREISDIENST } from './config.js';
+import { ladeAutos, autoMitId, sucheAutos, kraftstoff, alltag, fuerStrecke, mitVerbrauch } from './co2.js';
 const $ = id => document.getElementById(id);
 const zahl = (x, n = 1) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: n, minimumFractionDigits: n === 1 ? 0 : n });
 const dauer = min => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
@@ -70,7 +71,7 @@ const zeige = {
     min = r.min; km = r.km;
     $('ergebnis').classList.remove('nur-karte'); fakten(); zeigeKarte(r.linie, r.km);
     pin(linie[0], 'S', `Start: ${adressen.start.label}`); pin(linie[linie.length - 1], 'Z', `Ziel: ${adressen.ziel.label}`);
-    spritBereit();
+    spritBereit(); zeigeCo2();
   },
   verkehr(v) {
     min = v.min; fakten(v.verzoegerung_min);
@@ -156,8 +157,52 @@ const zeige = {
   }
 };
 
-// ---------- Adressvorschläge beim Tippen (Photon) ----------
-const wahl = { start: null, ziel: null }, schliesse = {};
+// ---------- CO2: gewähltes Automodell oder eigener Verbrauch ----------
+let wagen = null, eigen = lies('eigen', false);                       // eigen: Verbrauch selbst eingetragen, geht vor Modellwert
+const ohneSprit = () => !!wagen && !kraftstoff(wagen);
+function zeigeCo2() {
+  if (!linie.length) return;
+  const text = $('wagen').value.trim(), l100 = +$('verbrauch').value, sorte = $('sorte').value;
+  const kg = x => `${zahl(x)} kg`, gross = x => p('co2-zahl', `${kg(x)} CO₂`);
+  const aendern = el('button', { type: 'button', class: 'link' }, 'Verbrauch ändern');
+  aendern.addEventListener('click', () => $('verbrauch').focus());
+  if (wagen && !(eigen && !ohneSprit())) {
+    const c = fuerStrecke(wagen, km);
+    if (c.art === 'strom') return $('co2').replaceChildren(gross(c.kg), p('', `bei der Stromerzeugung, 0 kg aus dem Auspuff. ${wagen.text}, ${zahl(c.kwh)} kWh.`),
+      p('klein', `Normverbrauch (WLTP) und deutscher Strommix 2025 mit ${c.strommix} g CO₂ je kWh. Mit Ökostrom ist es weniger, im Winter und bei hohem Tempo mehr.`));
+    return $('co2').replaceChildren(gross(c.kg), p('', `${c.art === 'alltag' ? 'im Alltag geschätzt' : 'nach Norm (WLTP)'}. ${wagen.text}, ${Math.round(c.g)} g/km, ca. ${zahl(c.liter)} l.`),
+      c.plugin ? p('ereignis', `Der Normwert von ${kg(c.norm)} gilt nur, wenn du sehr oft lädst. Laut EU-Kommission stoßen Plug-in-Hybride im Alltag im Schnitt 100 g/km mehr aus. Der Ladestrom ist nicht mitgerechnet.`)
+        : p('klein', [c.art === 'alltag' && `Nach Norm (WLTP) ${kg(c.norm)}`, c.von !== c.bis && `${c.art === 'alltag' ? 'je' : 'Je'} nach Motor ${kg(c.von)} bis ${kg(c.bis)}`].filter(Boolean).join(', ') + '.',
+          c.mehr ? ` Laut EU-Kommission sind es im Alltag im Schnitt ${zahl(c.mehr)} % mehr.` : ''),
+      c.art === 'alltag' ? p('klein', 'Du kennst deinen echten Verbrauch? ', aendern) : '');
+  }
+  const c = mitVerbrauch(sorte, l100, km);
+  $('co2').replaceChildren(...(c ? [gross(c.kg), p('', `bei ${zahl(l100)} l/100 km ${sorte}, ${Math.round(c.g)} g/km, zusammen ca. ${zahl(c.liter)} l.`)] : [p('leer', 'CO₂ ist gerade nicht berechenbar.')]),
+    p('klein', wagen ? `Gerechnet mit deinem Verbrauch statt dem Modellwert für ${wagen.text}. `
+      : text ? `„${text}“ ist nicht ausgewählt. Bitte oben einen Vorschlag anklicken. Die Liste enthält Neuwagen von 2025, für ältere Autos trägst du den Verbrauch ein. `
+      : 'Für dein Auto wählst du oben das Modell oder trägst den Verbrauch ein. ', aendern));
+}
+function nimmWagen(a) {
+  wagen = a; merke('wagen', a?.id ?? null);
+  if (a) {
+    eigen = false; merke('eigen', false);
+    const k = kraftstoff(a);
+    if (k === 'Diesel') $('sorte').value = 'Diesel'; else if (k && $('sorte').value === 'Diesel') $('sorte').value = 'E10';
+    if (k) $('verbrauch').value = Math.max(1, alltag(a).l).toFixed(1);
+    merkeAuto();
+  }
+  if (ohneSprit()) { $('preise').replaceChildren(); spritEbene?.remove(); }
+  spritBereit(); zeigeCo2();
+}
+const merkeAuto = () => merke('auto', { sorte: $('sorte').value, verbrauch: +$('verbrauch').value, liter: +$('liter').value });
+$('verbrauch').addEventListener('input', () => { eigen = true; merke('eigen', true); merkeAuto(); zeigeCo2(); });
+$('sorte').addEventListener('change', () => {
+  if (wagen && (kraftstoff(wagen) === 'Diesel') !== ($('sorte').value === 'Diesel')) { eigen = true; merke('eigen', true); }
+  merkeAuto(); zeigeCo2();
+});
+
+// ---------- Vorschläge beim Tippen: Adressen (Photon) und Autos (eigene Liste) ----------
+const wahl = { start: null, ziel: null, wagen: null }, schliesse = {};
 function vorschlag(f) {
   const p = f.properties, istOrt = ['city', 'district', 'locality', 'county'].includes(p.type);
   const strasse = p.street && p.housenumber ? `${p.street} ${p.housenumber}` : p.street;
@@ -168,7 +213,16 @@ function vorschlag(f) {
     zusatz: istOrt ? [p.city !== p.name && p.city, p.state].filter(Boolean).join(', ') : [p.name && strasse !== p.name && strasse, stadt].filter(Boolean).join(', '),
     text: istOrt ? [titel, p.city !== p.name && p.city].filter(Boolean).join(', ') : [titel, stadt].filter(Boolean).join(', ') };
 }
-function autovervollstaendigung(id) {
+async function adressen_suchen(text, signal) {
+  const q = new URLSearchParams({ q: text, limit: 10, lang: 'de', bbox: '5.8,47.2,15.1,55.1' });
+  const r = await fetch(`https://photon.komoot.io/api/?${q}`, { signal });
+  if (!r.ok) return [];
+  const daten = await r.json(), gesehen = new Set();
+  return daten.features.filter(f => f.properties.countrycode === 'DE').map(vorschlag).filter(Boolean)
+    .filter(v => { const k = `${v.titel}|${v.zusatz}`.toLowerCase(); return !gesehen.has(k) && gesehen.add(k); })
+    .filter((v, _, alle) => v.zusatz || !alle.some(x => x.zusatz && x.titel === v.titel)).slice(0, 5);  // "Regen" neben "Regen, Bayern" wäre doppelt
+}
+function autovervollstaendigung(id, quelle, { ab, pause, danach }) {
   const feld = $(id), liste = $(`${id}-liste`);
   let eintraege = [], aktiv = -1, warten, abbruch;
   const zu = schliesse[id] = () => {
@@ -180,22 +234,17 @@ function autovervollstaendigung(id) {
     [...liste.children].forEach((li, n) => li.setAttribute('aria-selected', String(n === i)));
     i < 0 ? feld.removeAttribute('aria-activedescendant') : feld.setAttribute('aria-activedescendant', `${id}-v${i}`);
   };
-  const nimm = i => { const v = eintraege[i]; feld.value = v.text; wahl[id] = v; zu(); if (id === 'start' && !$('ziel').value) $('ziel').focus(); };
+  const nimm = i => { const v = eintraege[i]; feld.value = v.text; wahl[id] = v; zu(); danach?.(v); };
   feld.addEventListener('input', () => {
     zu();
     const text = feld.value.trim();
-    if (text.length < 3) return;
+    if (text.length < ab) return;
     warten = setTimeout(async () => {                                 // erst nach einer kurzen Tipppause anfragen
       const dieser = abbruch = new AbortController();
       try {
-        const q = new URLSearchParams({ q: text, limit: 10, lang: 'de', bbox: '5.8,47.2,15.1,55.1' });
-        const r = await fetch(`https://photon.komoot.io/api/?${q}`, { signal: dieser.signal });
-        if (!r.ok) return;
-        const daten = await r.json(), gesehen = new Set();
+        const gefunden = await quelle(text, dieser.signal);
         if (dieser.signal.aborted) return;
-        eintraege = daten.features.filter(f => f.properties.countrycode === 'DE').map(vorschlag).filter(Boolean)
-          .filter(v => { const k = `${v.titel}|${v.zusatz}`.toLowerCase(); return !gesehen.has(k) && gesehen.add(k); })
-          .filter((v, _, alle) => v.zusatz || !alle.some(x => x.zusatz && x.titel === v.titel)).slice(0, 5);  // "Regen" neben "Regen, Bayern" wäre doppelt
+        eintraege = gefunden;
       } catch { return; }                                             // ohne Vorschläge geht die Eingabe weiter von Hand
       if (!eintraege.length) return;
       liste.replaceChildren(...eintraege.map((v, i) => {
@@ -205,7 +254,7 @@ function autovervollstaendigung(id) {
         return li;
       }));
       liste.hidden = false; feld.setAttribute('aria-expanded', 'true');
-    }, 300);
+    }, pause);
   });
   feld.addEventListener('keydown', e => {
     if (!eintraege.length) return;
@@ -215,7 +264,15 @@ function autovervollstaendigung(id) {
   });
   feld.addEventListener('blur', zu);
 }
-autovervollstaendigung('start'); autovervollstaendigung('ziel');
+autovervollstaendigung('start', adressen_suchen, { ab: 3, pause: 300, danach: () => { if (!$('ziel').value) $('ziel').focus(); } });
+autovervollstaendigung('ziel', adressen_suchen, { ab: 3, pause: 300 });
+autovervollstaendigung('wagen', async text => sucheAutos(text), { ab: 2, pause: 60, danach: nimmWagen });
+$('wagen').addEventListener('input', () => { if (wagen) nimmWagen(null); else zeigeCo2(); });
+ladeAutos().then(() => {
+  const a = autoMitId(lies('wagen', null));
+  if (a && !$('wagen').value) { wagen = a; $('wagen').value = a.text; spritBereit(); }
+  zeigeCo2();
+}).catch(() => { $('wagen').placeholder = 'Modellliste gerade nicht verfügbar'; });
 
 // ---------- Strecke prüfen ----------
 let worker, fertig = false, spritEbene;
@@ -227,7 +284,7 @@ function zuruecksetzen() {
   for (const id of ['fahrt', 'verkehr', 'rast']) $(id).replaceChildren(p('leer', 'Wird geladen …'));
 }
 $('suche').addEventListener('submit', e => {
-  e.preventDefault(); zuruecksetzen(); schliesse.start(); schliesse.ziel();
+  e.preventDefault(); zuruecksetzen(); for (const zu of Object.values(schliesse)) zu();
   worker = new Worker('worker.js', { type: 'module' });
   worker.onmessage = ({ data }) => zeige[data.schritt](data.daten);
   worker.onerror = () => zeige.fehler({ bei: 'strecke', text: 'Die Berechnung konnte nicht gestartet werden. Bitte die Seite neu laden.' });
@@ -242,17 +299,20 @@ $('beispiel').addEventListener('click', () => { wahl.start = wahl.ziel = null; $
 function spritBereit() {
   const sicher = adressen?.start.sicher && adressen?.ziel.sicher;
   $('bestaetigen').disabled = !fertig || !sicher;
+  for (const id of ['tankfelder', 'keybereich', 'bestaetigen']) $(id).hidden = ohneSprit();
+  if (ohneSprit()) return $('sprit-info').textContent = wagen.antrieb === 'Elektro' ? 'Dein Auto fährt elektrisch. Ladesäulen an der Autobahn stehen weiter unten.' : 'Für Autogas liefert Tankerkönig keine Preise.';
   $('sprit-info').textContent = sicher === false ? 'Start oder Ziel wurde nicht genau gefunden. Bitte die Adresse oben korrigieren, dann lassen sich Preise laden.'
     : 'Stimmen Start und Ziel? Erst dann werden Preise abgefragt. Das schont den kostenlosen Dienst Tankerkönig.';
 }
 $('sprit').addEventListener('submit', e => {
   e.preventDefault();
+  if (ohneSprit()) return;                                            // Elektro und Autogas: keine Anfrage an Tankerkönig
   const key = $('key').value.trim();
   if (!(PREISDIENST && !key) && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key)) {
     $('keybereich').open = true; $('key').focus();
     return $('preise').replaceChildren(p('leer', key ? 'Dieser Key hat nicht das richtige Format.' : 'Für Spritpreise brauchst du einen eigenen Tankerkönig-Key.'));
   }
-  merke('key', key); merke('auto', { sorte: $('sorte').value, verbrauch: +$('verbrauch').value, liter: +$('liter').value });
+  merke('key', key); merkeAuto();
   $('bestaetigen').disabled = true; $('preise').replaceChildren(p('leer', 'Preise werden geladen …'));
   letzteAnfrage = lies('anfrage', letzteAnfrage);
   worker.postMessage({ typ: 'tanken', key, dienst: key ? '' : PREISDIENST, speicher: {

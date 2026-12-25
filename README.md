@@ -131,6 +131,18 @@ Beide brechen ab oder überspringen die Datei, wenn sonst Änderungen verloren g
 | Wetter | [Open-Meteo](https://open-meteo.com) | Vorhersage, keine amtlichen Unwetterwarnungen |
 | Spritpreise | [Tankerkönig](https://www.tankerkoenig.de) | CC BY 4.0, Key nötig |
 
+### CO₂ je Automodell
+
+Die Webseite berechnet den CO₂-Ausstoß für die Strecke. Die Modellliste `docs/autos.json` entsteht aus `data/data_cleaned_cars.csv` (nicht im Repo, Quelle: [Europäische Umweltagentur](https://co2cars.apps.eea.europa.eu), Neuzulassungen in Deutschland 2025, vorläufig, CC BY 4.0):
+
+```bash
+python3 scripts/autos_build.py
+```
+
+- **Verbrenner:** Normwert (WLTP) plus Aufschlag für den Alltag laut EU-Kommission, [COM(2024) 122](https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:52024DC0122): Benzin 23,7 %, Diesel 18,1 %, Plug-in-Hybride 100 g/km.
+- **Elektro:** Normverbrauch mal deutscher Strommix 2025, 344 g CO₂ je kWh laut Umweltbundesamt.
+- **Ältere oder fehlende Modelle:** eigener Verbrauch.
+
 ### Spritpreise ohne eigenen Key
 
 Auf der Webseite brauchen Besucher einen eigenen Tankerkönig-Key, solange kein Zwischendienst eingerichtet ist. Der Dienst in `proxy/` ist ein Cloudflare Worker und hält den Key geheim. Nötig sind Node.js ab Version 22, ein kostenloses Cloudflare-Konto und `TANKERKOENIG_API_KEY` in `.env`:
