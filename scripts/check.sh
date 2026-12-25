@@ -21,7 +21,7 @@ NETS=$(docker inspect pendler-n8n pendler-postgres --format '{{range $k,$v := .N
 [ "$NETS" = "1" ] && ok "Beide Container im selben Netzwerk" || fail "Container nicht im selben Netzwerk"
 
 # 4. Tabellen
-for t in config weather_log fuel_prices decisions api_errors workflow_entity credentials_entity; do
+for t in config weather_log fuel_prices fuel_stations decisions api_errors workflow_entity credentials_entity; do
   [ "$(psql_q "SELECT to_regclass('public.$t') IS NOT NULL")" = "t" ] && ok "Tabelle $t" || fail "Tabelle $t fehlt"
 done
 

@@ -1,64 +1,145 @@
 # 🚗 Pendler-Assistent
 
-> **Ein proaktiver Multi-Modaler Entscheidungs-Workflow für die tägliche Pendlermobilität.**  
-> *Kein Navi, sondern dein automatisierter Berater vor der Abfahrt.*
+> **Kein Navi, sondern ein Berater vor der Abfahrt.**
+> Ein n8n-Workflow, der für eine beliebige Strecke in Deutschland Verkehr, Wetter, Raststätten und Spritpreise zusammenträgt.
 
----
+Google Maps leitet dich *während* der Fahrt. Der Pendler-Assistent beantwortet die Frage davor: **Wie und wann sollte ich heute losfahren?** Das Ziel ist eine tägliche Empfehlung, ob Auto oder Bahn sinnvoller ist.
 
-## 📌 Übersicht & Philosophie
+## Stand
 
-Der **Pendler-Assistent** ist kein Ersatz für Echtzeit-Navigations-Apps wie Google Maps. Während Google Maps exzellent darin ist, dich *während* der Fahrt per Live-GPS zu leiten, beantwortet dieser Workflow eine vorgelagerte Frage: **Wie und wann sollte ich heute überhaupt losfahren?**
+| Funktion | Status |
+| :--- | :--- |
+| Autoroute mit Orten, Straßen und Ausfahrten | ✅ |
+| Sperrungen, Staus und Baustellen auf Autobahnen, nur in Fahrtrichtung | ✅ |
+| Wetter an Start und Ziel, Warnungen unterwegs zur jeweiligen Durchfahrtszeit | ✅ |
+| Raststätten und Autohöfe mit Tankstelle oder Ladesäule | ✅ |
+| Günstige Tankstellen bis 5 km neben der Route, Umweg eingerechnet | 🧪 eingebaut, Live-Abruf noch nicht erprobt |
+| Spritpreis-Logger für die Preishistorie | ✅ |
+| Tägliche Nachricht per Telegram | ⏳ geplant |
+| Bahn und Bus mit Verspätungen | ⏳ geplant |
+| Entscheidung Auto oder ÖPNV per Punktesystem (Wetter, Pünktlichkeit, Kosten, CO₂) | ⏳ geplant |
+| Kalender, Weboberfläche | ⏳ geplant |
 
-Jeden Morgen (z. B. um 06:30 Uhr oder dynamisch angepasst an deinen Kalender) analysiert der Workflow Wetter, ÖPNV-Lage, Straßensperrungen und Spritpreise. Auf Basis deiner persönlichen Präferenzen erhältst du eine konkrete Handlungsempfehlung direkt auf dein Smartphone oder Smart Home.
+## Beispielausgabe
 
----
+```
+🧭 Bahnhofplatz 9, Nürnberg → Bayerstraße 10a, München
+🚗 169.5 km, ca. 126 min (davon 28 min Verzögerung)
+⚠️ A9 km 30.3–34.3: Räubersried - Hilpoltstein – Im Stillstand (+28 min)
+🚧 A9 km 79.7–91.6: Denkendorf - Ingolstadt-Süd (max. 80 km/h)
 
-## 🛠️ Systemarchitektur & Datenquellen
+🌡️ Wetter
+🏠 Nürnberg (14:53): ☁️ bedeckt, Regen möglich, 9 °C
+✅ Unterwegs nichts Außergewöhnliches
+🏁 München (16:35): 🌦️ leichter Regen, 7 °C
 
-| Bereich | Datenquelle / Tool | Anmerkung & Details |
+⛽ Spritpreise erscheinen, sobald Start und Ziel bestätigt sind
+
+🅿️ Tanken & Laden unterwegs
+• km 55.5 Greding West: ⛽ Shell · 🔌 EnBW
+```
+
+## Einrichtung
+
+Voraussetzungen: Docker mit Compose, für die Skripte außerdem `bash`, `curl` und `jq`.
+
+1. **Konfiguration anlegen** und Werte eintragen. `N8N_API_KEY` kommt erst in Schritt 3.
+   ```bash
+   cp .env.example .env
+   ```
+2. **Starten** und <http://localhost:5679> öffnen. Beim ersten Aufruf legst du ein lokales n8n-Konto an.
+   ```bash
+   docker compose up -d
+   ```
+3. **API-Key für die Skripte:** in n8n unter *Settings → n8n API* erzeugen und als `N8N_API_KEY` in `.env` eintragen.
+4. **Workflows importieren:** in n8n einen neuen Workflow anlegen, dann *⋯ → Import from File* für jede Datei aus `workflows/`.
+5. **Zugangsdaten in n8n anlegen** und in den Nodes auswählen. Sie sind nicht in den Workflow-Dateien enthalten.
+
+   | Name | Typ | Werte |
+   | :--- | :--- | :--- |
+   | Query Auth account | Query Auth | Name `api_key`, Wert: OpenRouteService-Key |
+   | Tankerkönig | Query Auth | Name `apikey`, Wert: Tankerkönig-Key |
+   | Pendler Postgres | Postgres | Host `postgres`, Port `5432`, Datenbank, Benutzer und Passwort aus `.env`, SSL aus |
+
+6. **Prüfen:**
+   ```bash
+   ./scripts/check.sh
+   ```
+
+Die Dateien in `sql/` führt Postgres nur beim allerersten Start aus. Bei einer bestehenden Datenbank spielst du neue Dateien von Hand ein. Vorhandene Daten bleiben erhalten:
+
+```bash
+docker exec -i pendler-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' < sql/002_tankstellen.sql
+```
+
+## Benutzung
+
+Im Workflow **Route und Verkehrsmeldungen** den Node **Eingabe** öffnen, ausfüllen und den Workflow ausführen:
+
+| Feld | Bedeutung |
+| :--- | :--- |
+| `start`, `ziel` | Adresse mit Postleitzahl und Ort. Nur der Ortsname geht auch, ist aber ungenauer. |
+| `strecke_bestaetigt` | Erst bei `true` werden Spritpreise abgefragt und angezeigt. |
+
+Der fertige Text steht in der Ausgabe von **Günstig tanken**: `text` ist auf 4.000 Zeichen gekürzt (Telegram-Limit), `text_lang` vollständig. Die Einzeldaten liegen unter `verkehr`, `wetter`, `raststaetten`, `sprit` und `abschnitte`.
+
+- Wird eine Adresse nicht gefunden oder sind Start und Ziel gleich, bricht der Workflow mit einer Erklärung ab.
+- Ist eine Adresse nur ungefähr gefunden, steht im Text `❗ … bitte prüfen`, und es gibt keine Spritpreise.
+- Fällt ein Dienst aus, läuft der Workflow in der Regel weiter und nennt die Lücke. Ohne OpenRouteService gibt es keine Route und damit kein Ergebnis.
+
+Kraftstoff, Verbrauch und Tankmenge stehen in der Datenbanktabelle `config` (`fuel_type`, `consumption_l_per_100km`, `tank_liters`, ohne Eintrag 40 Liter).
+
+## Workflows
+
+**Route und Verkehrsmeldungen** startet von Hand:
+
+`Eingabe → Adresssuche → Route → Straßen und Orte → Raststätten → Verkehrsmeldungen → Wetter → Spritpreise`
+
+**Spritpreis-Logger** läuft aktiviert zweimal pro Stunde. Er fragt bis zu 10 Tankstellen ab, die in `fuel_stations` als `active` markiert sind, und speichert nur Preisänderungen. Welche das sind, legst du selbst in der Datenbank fest.
+
+### Workflows bearbeiten
+
+Die Skripte gleichen n8n und Projektordner ab, ohne etwas zu committen:
+
+```bash
+./scripts/n8n_pull.sh                              # n8n -> workflows/
+./scripts/n8n_push.sh "workflows/<Name>.json"      # Datei -> n8n, danach im Browser F5
+```
+
+Beide brechen ab oder überspringen die Datei, wenn sonst Änderungen verloren gingen. Mit `--force` überschreibst du trotzdem. Bei aktiven Workflows gilt ein Push sofort.
+
+## Datenquellen
+
+| Bereich | Quelle | Hinweis |
 | :--- | :--- | :--- |
-| **Routing (Auto)** | **OpenRouteService** / **OSRM** | Berechnung der Fahrtzeit, Distanz und Wegstrecke *(kostenlose Tier-Limits beachten)* |
-| **ÖPNV & Bahn** | **GTFS / GTFS-Realtime** (z.B. DELFI) | Zuverlässiger für Regionalverkehr & Verspätungen *(Fallback: DB Marketplace API)* |
-| **Kraftstoffpreise** | **Tankerkönig API** | Aktuelle Spritpreise entlang der Route *(Preis-Logger für Historie erforderlich)* |
-| **Wetter** | **Open-Meteo API** | Regen, Schnee, Glatteis und Unwetterwarnungen auf der Route |
-| **Meldungen (Auto)**| **Autobahn-API** | Offizielle Daten zu Autobahnsperrungen, Baustellen und Warnungen |
-| **Kalender** | **CalDAV / Google Calendar** | Ermittlung des ersten Termins zur dynamischen Weck- und Abfahrtszeit |
-| **Datenbank** | **SQLite / PostgreSQL** | Speicherung der Historie für Langzeitauswertungen & Preis-Analysen |
-| **Benachrichtigung** | **Telegram Bot / Smart Home** | Push-Nachricht oder Visuelles Feedback (z. B. Home Assistant) |
+| Route, Adresssuche | [OpenRouteService](https://openrouteservice.org) | Key nötig, Tageskontingent |
+| Orte, Straßen, Raststätten | [OpenStreetMap](https://www.openstreetmap.org/copyright) über Overpass | ODbL, öffentlicher Server ist zeitweise überlastet |
+| Verkehr | [Autobahn-API](https://autobahn.api.bund.dev) | nur Autobahnen, keine Bundes- oder Stadtstraßen |
+| Wetter | [Open-Meteo](https://open-meteo.com) | Vorhersage, keine amtlichen Unwetterwarnungen |
+| Spritpreise | [Tankerkönig](https://www.tankerkoenig.de) | CC BY 4.0, Key nötig |
 
----
+### Regeln für Tankerkönig
 
-## 🎯 Funktionsumfang & Logik
+Der Dienst ist kostenlos und soll nicht unnötig belastet werden. Deshalb gilt im Projekt:
 
-### 1. Multi-Modaler Routenvergleich (Auto vs. ÖPNV)
-* **Auto:** Routenberechnung via OpenRouteService. Berechnung von Fahrtzeit, Treibstoffkosten und CO₂-Emissionen basierend auf deinen hinterlegten Fahrzeug-Konfigurationswerten (z. B. Verbrauch `l/100km`, Kraftstoffart, CO₂-Faktor).
-* **ÖPNV:** Abruf der aktuellen Fahrpläne & Echtzeit-Verspätungen. Ermittlung der CO₂-Bilanz und Gesamtreisezeit von Tür zu Tür.
+- keine Abfrage aus dem Routen-Workflow, bevor Start und Ziel bestätigt sind
+- höchstens eine Anfrage pro Lauf und mindestens 5 Minuten Abstand, gemeinsam für beide Workflows
+- der Logger startet zu krummen Zeiten mit zufälliger Verzögerung
 
-### 2. Gezielter Spritpreis-Vergleich & Trend
-* **Keine leeren Versprechungen:** Da APIs nur Echtzeitpreise liefern, baut der integrierte **Preis-Logger** von Tag 1 an eine eigene Historie in der Datenbank auf.
-* **Ergebnis:** Ermittlung der günstigsten Tankstellen entlang deiner Route sowie Analyse, an welchen Wochentagen/Uhrzeiten das Tanken statistisch am günstigsten ist.
+Eine Anfrage deckt höchstens 25 km Umkreis ab. Lange Strecken werden daher über mehrere Läufe ergänzt. Der Text nennt, welcher Teil schon geprüft ist.
 
-### 3. Transparente Entscheidungslogik
-Der Workflow nutzt eine **Regelkette mit Punktesystem (Scoring)** basierend auf deinen gewichteten Prioritäten:
-* **Sicherheit/Wetter:** Bei Glatteis- oder Unwetterwarnung erhält die Bahn einen hohen Bonus.
-* **Pünktlichkeit:** Hat der Zug `> 10 Minuten` Verspätung und der erste Termin drängt, wird das Auto bevorzugt.
-* **Kosten & CO₂:** Ist das Auto auf der Strecke deutlich teurer oder umweltschädlicher, punktet der ÖPNV.
+## Projektstruktur
 
-### 4. Robustheit & Fehlerbehandlung (Graceful Degradation)
-Fällt eine externe API (z. B. Wetter oder ÖPNV-Echtzeit) aus, bricht der Workflow nicht ab. Stattdessen wird die Entscheidung mit den verfügbaren Daten getroffen und ein Hinweis in der Benachrichtigung ergänzt:
-> ⚠️ *Hinweis: ÖPNV-Echtzeitdaten aktuell nicht verfügbar. Entscheidung basiert auf Regelfahrplan.*
+```
+docker-compose.yml   n8n und PostgreSQL
+.env.example         Vorlage für die Konfiguration
+workflows/           n8n-Workflows als JSON
+sql/                 Datenbankschema
+scripts/             Prüfung und Abgleich mit n8n
+datacleaning/        Notebook zur Aufbereitung von EEA-Fahrzeugdaten
+docs/                Notizen zur Strecke
+```
 
----
+## Datenschutz
 
-## ⚖️ Abgrenzung: Workflow vs. Google Maps
-
-| Kriterium | Google Maps | Pendler-Assistent |
-| :--- | :--- | :--- |
-| **Fokus** | Navigation während der Fahrt (Turn-by-Turn) | Entscheidung **vor** der Abfahrt |
-| **Interaktion** | Reaktiv (du öffnest die App) | Proaktiv (meldet sich automatisch) |
-| **Entscheidungsregeln** | Inflexibel (Standard-Routing) | 100 % individuell anpassbar |
-| **Daten-Verknüpfung** | Nur Karten & Verkehr | Auto, ÖPNV, Wetter, Kalender, Spritpreis, CO₂ |
-| **Datenhistorie** | Kaum/Keine Langzeitauswertung | Volle Kontrolle über eigene Historie (SQL) |
-| **Live-Traffic (Landstraße)**| ✅ Sehr präzise (Millionen Livedaten) | ❌ Nur offizielle Sperrungen/Baustellen |
-
-
+Echte Adressen und die Tankstellen deiner Gegend gehören nicht ins Repository. `n8n_pull.sh` übernimmt auch die Werte aus dem Node „Eingabe“. Setze dort vor einem Commit wieder die Beispieladressen ein.
