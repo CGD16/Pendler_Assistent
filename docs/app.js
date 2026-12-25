@@ -1,7 +1,7 @@
 // Oberfläche. Gerechnet wird in worker.js.
-import { PREISDIENST } from './config.js';
-import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, alltag, fuerStrecke, mitVerbrauch, gesamt } from './co2.js';
-import { verbindungen } from './oeffis.js';
+import { PREISDIENST } from './config.js?v=45a1eb0a';
+import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, alltag, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=45a1eb0a';
+import { verbindungen } from './oeffis.js?v=45a1eb0a';
 const $ = id => document.getElementById(id);
 const zahl = (x, n = 1) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: n, minimumFractionDigits: n === 1 ? 0 : n });
 const dauer = min => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
@@ -54,10 +54,10 @@ function pin(pos, zeichen, titel) {
 
 // ---------- Anzeigen ----------
 const orteTitel = (n, offen) => offen ? 'Orte zuklappen' : n === 1 ? '1 Ort an der Strecke' : `${n} Orte an der Strecke`;
-let adressen, min, km;
-function fakten(verzug = 0) {
+let adressen, min, km, verzug = 0, autoAn = '';
+function fakten(stau = 0) {
   $('fakten').replaceChildren(el('strong', {}, dauer(min)),
-    verzug ? el('span', { class: 'verzug' }, `, davon ${verzug} min Verzögerung`) : '',
+    stau ? el('span', { class: 'verzug' }, `, davon ${stau} min Verzögerung`) : '',
     ` · ${zahl(km)} km · Stand ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`);
 }
 const zeige = {
@@ -74,8 +74,13 @@ const zeige = {
     pin(linie[0], 'S', `Start: ${adressen.start.label}`); pin(linie[linie.length - 1], 'Z', `Ziel: ${adressen.ziel.label}`);
     spritBereit(); ladeOeffis();
   },
+  auto(a) {
+    autoAn = uhr(a.an); min = a.min; fakten(a.aktuell ? verzug : 0);
+    $('auto-zeit').replaceChildren(...losfahren(a.ab, a.an, `${dauer(a.min)} mit dem Auto`), a.aktuell ? '' : p('klein', 'Ohne Staus gerechnet, denn die Verkehrslage ist nur für jetzt bekannt. Plane etwas Reserve ein.'));
+    $('verkehr-hinweis').hidden = a.aktuell; $('verkehr-hinweis').textContent = `Stand jetzt, nicht für deine Abfahrt ${tag(a.ab)}um ${uhr(a.ab)} Uhr.`;
+  },
   verkehr(v) {
-    min = v.min; fakten(v.verzoegerung_min);
+    verzug = v.verzoegerung_min;
     const punkt = m => {
       const stelle = linie.slice(index(m.km_von), index(m.km_bis) + 1);
       if (m.art !== 'Baustelle') {
@@ -107,7 +112,7 @@ const zeige = {
           el('span', { class: 'zeit' }, o.uhrzeit), el('span', {}, o.name),
           el('span', { class: 'wetter', title: o.wetter.zustand }, `${o.wetter.icon} ${Math.round(o.wetter.temperatur_c) || 0} °C`)))),
         el('button', { type: 'button', class: 'zuklappen' }, 'Orte zuklappen'))
-        : w.orteStand === 'laden' ? p('leer', 'Orte werden geladen …') : w.orteStand === 'fehler' ? p('leer', 'Orte sind gerade nicht abrufbar.') : p('leer', 'Keine größeren Orte an der Strecke.')), halt(w.ziel));
+        : w.orteStand === 'laden' ? p('leer', 'Orte werden geladen …') : w.orteStand === 'fehler' ? p('leer', 'Orte sind gerade nicht abrufbar.') : p('leer', 'Keine größeren Orte an der Strecke.')), halt({ ...w.ziel, uhrzeit: autoAn || w.ziel.uhrzeit }));
     const orte = $('orte');
     if (!orte) return;
     orte.addEventListener('toggle', () => { orte.firstChild.textContent = orteTitel(w.orte.length, orte.open); });
@@ -168,10 +173,10 @@ function zeigeCo2() {
   if (!c) return $('co2').replaceChildren(p('leer', 'CO₂ ist gerade nicht berechenbar.'));
   // Auto mit Herstellung von Kraftstoff oder Strom, sonst wäre der Vergleich mit den Öffis nicht fair
   const auto = gesamt(c, modell ? kraftstoff(wagen) === 'Diesel' : sorte === 'Diesel');
-  const v = Array.isArray(oeffis) ? oeffis.filter(x => x.kg != null).sort((a, b) => a.min - b.min)[0] : null;      // schnellste Verbindung
+  const beste = empfehlung(), v = beste && (beste.kg != null ? beste : oeffis.find(x => x.kg != null)) || null;
   const max = Math.max(auto, v?.kg || 0), weniger = v ? auto - v.kg : 0;
   const balken = (name, wert, klasse) => el('div', { class: `balken ${klasse}` }, el('span', {}, name), el('strong', {}, `${kg(wert)} CO₂`), el('i', { style: `width:${Math.max(1, wert / max * 100)}%` }));
-  $('co2').replaceChildren(balken(`Auto: ${modell ? wagen.text : `${zahl(l100)} l/100 km ${sorte}`}`, auto, 'auto'), v ? balken('Öffis', v.kg, 'oeffi') : p('leer', oeffis ? 'Für die Öffis liegt kein Wert vor.' : 'Öffis werden geladen …'),
+  $('co2').replaceChildren(balken(`Auto: ${modell ? wagen.text : `${zahl(l100)} l/100 km ${sorte}`}`, auto, 'auto'), v ? balken('Öffis', v.kg, 'oeffi') : p('leer', oeffis ? Array.isArray(oeffis) ? 'Keine Öffi-Verbindung für den Vergleich gefunden.' : 'Öffis sind gerade nicht abrufbar.' : 'Öffis werden geladen …'),
     !v ? '' : weniger > 0 ? p('ruhig', `Mit den Öffis sparst du auf dieser Fahrt ${kg(weniger)} CO₂, das sind ${Math.round(weniger / auto * 100)} % weniger.`) : p('leer', 'Das Auto verursacht auf dieser Fahrt nicht mehr CO₂ als die Öffis.'),
     text && !wagen ? p('klein', `„${text}“ ist nicht ausgewählt. Bitte oben einen Vorschlag anklicken. Die Liste enthält Neuwagen aus ${jahrgaenge()}. Fehlt dein Auto, trägst du den Verbrauch ein.`)
       : !wagen ? p('klein', 'Für dein Auto wählst du oben das Modell oder trägst den Verbrauch ein.') : '');
@@ -187,50 +192,70 @@ function zeigeCo2() {
         : c.plugin ? p('ereignis', `Der Normwert von ${kg(c.norm)} aus dem Auspuff gilt nur, wenn du sehr oft lädst. Laut EU-Kommission stoßen Plug-in-Hybride im Alltag im Schnitt 100 g/km mehr aus. Der Ladestrom ist nicht mitgerechnet.`)
         : p('klein', `Nach Norm (WLTP) wären es ${kg(c.norm)} aus dem Auspuff${c.von !== c.bis ? `, je nach Motor ${kg(c.von)} bis ${kg(c.bis)}` : ''}.${c.mehr ? ` Laut EU-Kommission sind es im Alltag im Schnitt ${zahl(c.mehr)} % mehr, das ist eingerechnet.` : ''}`),
       p('klein', 'Du kennst deinen echten Verbrauch? ', aendern)];
-  $('co2-einzelheiten').replaceChildren(...zeilen, v ? p('', `Öffis: ${v.linien.map(t => t.name).join(' → ')}, die schnellste der angezeigten Verbindungen.`) : '',
+  $('co2-einzelheiten').replaceChildren(...zeilen, v ? p('', `Öffis: ${v.linien.map(t => t.name).join(' → ')}, siehe „Mit Bahn und Bus“.`) : '',
     p('klein', 'Alle Werte gelten für eine Person und eine Fahrt. Bei den Öffis sind es Durchschnittswerte für Deutschland, Strom und Kraftstoff samt Herstellung.'));
 }
 // ---------- Bahn und Bus ----------
 let oeffis = null, oeffiAbbruch;                                      // null: lädt noch, 'fehler' oder Liste
-// Vorschlag für die Wunschzeit: nächster Werktag, Abfahrt 7 Uhr oder Ankunft 8 Uhr
-const alsEingabe = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-$('wann').addEventListener('change', () => {
-  const jetzt = $('wann').value === 'jetzt';
-  $('wann-zeit').hidden = $('zeit-suchen').hidden = jetzt; $('zeitpunkt').required = !jetzt;
-  if (jetzt) return ladeOeffis();
-  const d = new Date();
-  $('zeitpunkt').min = alsEingabe(d);
-  do d.setDate(d.getDate() + 1); while ([0, 6].includes(d.getDay()));
-  d.setHours($('wann').value === 'an' ? 8 : 7, 0, 0, 0);
-  if (!$('zeitpunkt').value || !zeitGeaendert) $('zeitpunkt').value = alsEingabe(d);
-});
-let zeitGeaendert = false;
-$('zeitpunkt').addEventListener('input', () => { zeitGeaendert = true; });
-$('reisezeit').addEventListener('submit', e => { e.preventDefault(); if (linie.length && $('wann').value !== 'jetzt') ladeOeffis(); });   // eine Anfrage je Klick
 async function ladeOeffis() {
   oeffiAbbruch?.abort(); oeffis = null; zeigeOeffis();
-  const dieser = oeffiAbbruch = new AbortController();
+  const dieser = oeffiAbbruch = new AbortController(), w = wunsch();
   let ergebnis;
-  const wann = $('wann').value, zeit = wann === 'jetzt' ? new Date() : new Date($('zeitpunkt').value);
-  try { ergebnis = await verbindungen(linie[0], linie[linie.length - 1], { zeit, ankunft: wann === 'an' }, dieser.signal); } catch { ergebnis = 'fehler'; }
+  try { ergebnis = await verbindungen(linie[0], linie[linie.length - 1], { zeit: new Date(w.ms ?? Date.now()), ankunft: w.art === 'an' }, dieser.signal); } catch { ergebnis = 'fehler'; }
   if (!dieser.signal.aborted) { oeffis = ergebnis; zeigeOeffis(); }
 }
+// Ankunft bis: möglichst spät los. Sonst: möglichst früh da.
+function empfehlung() {
+  if (!Array.isArray(oeffis)) return null;
+  const w = wunsch(), passend = w.art === 'an' ? oeffis.filter(v => +v.an <= w.ms) : oeffis;
+  return [...passend].sort(w.art === 'an' ? (a, b) => b.ab - a.ab || a.min - b.min : (a, b) => a.an - b.an || b.ab - a.ab)[0] || oeffis[0];
+}
+// Losfahrzeit für Auto und Öffis im selben Aufbau
+function losfahren(ab, an, zusatz) {
+  const weg = wunsch().art === 'an' && ab < Date.now() - 60000;       // Ankunft zu knapp gewählt
+  return [p(weg ? 'los stau' : 'los', weg ? `Du hättest um ${tag(ab)}${uhr(ab)} Uhr losfahren müssen` : `Losfahren: ${tag(ab)}${uhr(ab)} Uhr`), p('', `Ankunft ${tag(an)}${uhr(an)} Uhr · ${zusatz}`)];
+}
+const uhr = d => new Date(d).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+const tag = d => new Date(d).toDateString() === new Date().toDateString() ? '' : `${new Date(d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })} `;
 function zeigeOeffis() {
   if (!linie.length) return;
   zeigeCo2();
   if (!Array.isArray(oeffis)) return $('oeffis').replaceChildren(p('leer', oeffis ? 'Verbindungen sind gerade nicht abrufbar.' : 'Verbindungen werden geladen …'));
   if (!oeffis.length) return $('oeffis').replaceChildren(p('leer', 'Keine Verbindung zu dieser Zeit mit höchstens 30 Minuten Fußweg zur Haltestelle gefunden.'));
-  const heute = new Date().toDateString(), uhr = d => d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  const tag = d => d.toDateString() === heute ? '' : `${d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })} `;
-  const offen = [...$('oeffis').querySelectorAll('details')].map(d => d.open);
-  $('oeffis').replaceChildren(...oeffis.map((v, i) => {
-    const d = el('details', { class: 'verbindung' }, el('summary', {}, el('span', { class: 'zeit' }, `${tag(v.ab)}${uhr(v.ab)} – ${uhr(v.an)}`), el('small', {}, [dauer(v.min), v.umstiege ? `${v.umstiege}× umsteigen` : 'ohne Umstieg'].join(' · ')),
-      el('small', {}, v.linien.map(t => `${t.icon} ${t.name}${t.spaet > 0 ? ` (+${t.spaet} min)` : ''}`).join(' → '))),
-      el('ul', { class: 'liste' }, v.teile.filter(t => !t.zuFuss || t.min > 0).map(t => el('li', {}, el('span', { class: 'zeit' }, uhr(t.ab)), ` ${t.icon} `, t.zuFuss ? `${t.min} min zu Fuß` : el('strong', {}, t.name),
-        t.zuFuss ? '' : p('', `${t.von} → ${t.nach}, an ${uhr(t.an)}`)))));
-    d.open = !!offen[i];
-    return d;
-  }));
+  const kurz = v => [dauer(v.min), v.umstiege ? `${v.umstiege}× umsteigen` : 'ohne Umstieg'].join(' · ');
+  const weg = v => el('ul', { class: 'liste' }, v.teile.filter(t => !t.zuFuss || t.min > 0).map(t => el('li', {}, el('span', { class: 'zeit' }, uhr(t.ab)), ` ${t.icon} `, t.zuFuss ? `${t.min} min zu Fuß` : el('strong', {}, t.name),
+    t.spaet > 0 ? el('span', { class: 'stau' }, ` +${t.spaet} min`) : '', t.zuFuss ? '' : p('', `${t.von} → ${t.nach}, an ${uhr(t.an)}`))));
+  const beste = empfehlung(), andere = oeffis.filter(v => v !== beste);
+  const w = wunsch(), frueh = w.art === 'an' && w.ms - beste.an > 3600000;
+  $('oeffis').replaceChildren(...losfahren(+beste.ab, +beste.an, kurz(beste)), frueh ? p('ereignis', `Eine spätere Verbindung, die noch bis ${uhr(w.ms)} Uhr ankommt, wurde nicht gefunden.`) : '', weg(beste),
+    andere.length ? el('details', { class: 'weitere' }, el('summary', {}, andere.length === 1 ? '1 weitere Verbindung' : `${andere.length} weitere Verbindungen`),
+      andere.map(v => el('details', { class: 'verbindung' }, el('summary', {}, el('span', { class: 'zeit' }, `${tag(v.ab)}${uhr(v.ab)} – ${uhr(v.an)}`), el('small', {}, kurz(v)),
+        el('small', {}, v.linien.map(t => `${t.icon} ${t.name}${t.spaet > 0 ? ` (+${t.spaet} min)` : ''}`).join(' → '))), weg(v)))) : '');
+}
+
+// ---------- Wunschzeit im Kopf, gilt für Auto und Öffis ----------
+const alsEingabe = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+function wunsch() { const art = $('wann').value; return art === 'jetzt' ? { art } : { art, ms: +new Date($('zeitpunkt').value) }; }
+let zeitGeaendert = false, zeitWarten;
+$('wann').value = 'jetzt';                                            // manche Browser stellen sonst die alte Auswahl wieder her
+$('wann').addEventListener('change', () => {
+  const jetzt = $('wann').value === 'jetzt', d = new Date(), f = $('zeitpunkt');
+  f.hidden = jetzt; f.required = !jetzt; f.disabled = jetzt;
+  f.min = alsEingabe(d); f.max = alsEingabe(new Date(+d + 14 * 864e5));   // so weit reicht die Wettervorhersage
+  if (!jetzt && !zeitGeaendert) {                                     // Vorschlag: nächster Werktag, Abfahrt 7 Uhr oder Ankunft 8 Uhr
+    do d.setDate(d.getDate() + 1); while ([0, 6].includes(d.getDay()));
+    d.setHours($('wann').value === 'an' ? 8 : 7, 0, 0, 0); f.value = alsEingabe(d);
+  }
+  neueZeit();
+});
+$('zeitpunkt').addEventListener('input', () => { zeitGeaendert = true; neueZeit(); });
+function neueZeit() {
+  clearTimeout(zeitWarten);
+  if (!linie.length || !worker) return;
+  zeitWarten = setTimeout(() => {                                     // erst wenn die Eingabe ruht: eine Anfrage statt vieler
+    if (!linie.length || !worker || !$('zeitpunkt').checkValidity()) return;
+    worker.postMessage({ typ: 'zeit', zeit: wunsch() }); ladeOeffis();
+  }, 900);
 }
 
 function nimmWagen(a) {
@@ -333,15 +358,15 @@ function zuruecksetzen() {
   oeffiAbbruch?.abort(); worker?.terminate(); worker = null; fertig = false; spritEbene?.remove(); spritEbene = null;
   for (const id of ['status', 'fehler']) $(id).hidden = true;
   $('ergebnis').classList.add('nur-karte'); ebene?.remove(); ebene = null; linie = []; ausrichten();
-  $('preise').replaceChildren();
+  $('preise').replaceChildren(); $('auto-zeit').replaceChildren(); $('verkehr-hinweis').hidden = true;
   for (const id of ['fahrt', 'verkehr', 'rast']) $(id).replaceChildren(p('leer', 'Wird geladen …'));
 }
 $('suche').addEventListener('submit', e => {
   e.preventDefault(); zuruecksetzen(); for (const zu of Object.values(schliesse)) zu();
-  worker = new Worker('worker.js', { type: 'module' });
+  worker = new Worker('worker.js?v=45a1eb0a', { type: 'module' });
   worker.onmessage = ({ data }) => zeige[data.schritt](data.daten);
   worker.onerror = () => zeige.fehler({ bei: 'strecke', text: 'Die Berechnung konnte nicht gestartet werden. Bitte die Seite neu laden.' });
-  worker.postMessage({ typ: 'strecke', start: $('start').value.trim(), ziel: $('ziel').value.trim(), startWahl: wahl.start, zielWahl: wahl.ziel });
+  worker.postMessage({ typ: 'strecke', start: $('start').value.trim(), ziel: $('ziel').value.trim(), startWahl: wahl.start, zielWahl: wahl.ziel, zeit: wunsch() });
 });
 // Neue Eingabe: Ergebnis und Bestätigung gelten nicht mehr
 for (const id of ['start', 'ziel']) $(id).addEventListener('input', () => { wahl[id] = null; if (worker) zuruecksetzen(); });

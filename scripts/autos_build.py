@@ -2,7 +2,7 @@
 """Fasst data/data_cleaned_cars*.csv je Modell, Antrieb und Zulassungsjahr zusammen -> docs/autos.json für die Webseite.
 Weitere Jahrgänge können in derselben Datei stehen oder daneben, z. B. data/data_cleaned_cars_2011.csv.
 Quelle: Europäische Umweltagentur (EEA), CO2-Monitoring neuer Pkw in Deutschland."""
-import csv, json, re, sys
+import csv, json, re, subprocess, sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -92,3 +92,4 @@ for a in autos: jahre[a[9]] += 1
 print("Modelle je Jahr:", dict(sorted(jahre.items())))
 if len(jahre) == 1: print("ℹ️  Nur ein Jahrgang in den Daten. Ältere Autos erscheinen erst, wenn ihre Jahrgänge heruntergeladen sind.")
 print(f"{len(autos)} Einträge aus {sum(a[3] for a in autos)} Zulassungen, {ziel.stat().st_size // 1024} KB, kg CO2 pro Liter: {daten['kg_pro_liter']}")
+subprocess.run([sys.executable, WURZEL / 'scripts/web_version.py'], check=True)

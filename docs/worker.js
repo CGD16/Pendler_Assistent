@@ -1,5 +1,5 @@
 // Rechnet im Hintergrund, damit die Seite bedienbar bleibt. Nutzt denselben Code wie die n8n-Nodes.
-import { nodes } from './nodes.js';
+import { nodes } from './nodes.js?v=45a1eb0a';
 
 const out = {};
 const melde = (schritt, daten) => postMessage({ schritt, daten });
@@ -37,7 +37,10 @@ async function suche(text, gewaehlt) {
 async function finde(text) {
   const q = new URLSearchParams({ q: text, limit: 5, lang: 'de', bbox: '5.8,47.2,15.1,55.1' });
   const antwort = await http({ url: `https://photon.komoot.io/api/?${q}` });
-  return (antwort.features || []).find(x => x.properties.countrycode === 'DE');
+  const treffer = (antwort.features || []).filter(x => x.properties.countrycode === 'DE'), t = text.trim().toLowerCase();
+  // "91058 Erlangen" oder "Erlangen" meint den Ort, nicht das Autobahnkreuz oder den Bahnhof dort
+  const ort = treffer.find(({ properties: p }) => p.osm_key === 'place' && (/^\d{5}\s+\D+$/.test(t) ? p.type === 'city' || p.osm_value === 'postcode' : p.type === 'city' && p.name?.toLowerCase() === t));
+  return ort || treffer[0];
 }
 
 // ---------- Route mit OSRM, umgeformt in das Format von OpenRouteService ----------
@@ -78,6 +81,20 @@ async function berechneRoute([a, b]) {
   return { json: { features: [{ geometry: { type: 'LineString', coordinates: idx.map(i => c[i]) }, properties: { summary: { distance, duration }, segments: [{ steps }] } }] } };
 }
 
+// ---------- Abfahrt und Wetter zur gewünschten Zeit ----------
+let zeit = { art: 'jetzt' }, letztes = null, lauf = 0;                // zeit.art: jetzt, ab oder an; zeit.ms: Wunschzeit
+async function wetter(verkehr = letztes?.verkehr, orteStand = letztes?.orteStand) {
+  if (!verkehr) return;                                               // Route noch nicht so weit, die Zeit wird später benutzt
+  letztes = { verkehr, orteStand };
+  const nr = ++lauf, b = verkehr[0].json, jetzt = Date.now(), staumin = b.dauer_mit_verkehr_min || b.dauer_min;
+  const abfahrt = min => zeit.art === 'an' ? zeit.ms - min * 60000 : zeit.art === 'ab' ? zeit.ms : jetzt;
+  const aktuell = Math.abs(abfahrt(staumin) - jetzt) < 3600000;       // Staumeldungen gelten nur für jetzt
+  const min = aktuell ? staumin : b.dauer_min, ab = abfahrt(min);
+  melde('auto', { ab, an: ab + min * 60000, min, aktuell });
+  const w = await node('Wetter', [{ json: { ...b, dauer_mit_verkehr_min: min, ...(zeit.art === 'jetzt' ? {} : { abfahrt_unix: Math.floor(ab / 1000) }) } }]);
+  if (nr === lauf) melde('wetter', { ...w[0].json.wetter, orteStand });
+}
+
 async function strecke({ start, ziel, startWahl, zielWahl }) {
   out.Eingabe = [{ json: { start, ziel, strecke_bestaetigt: false } }];
   melde('status', 'Adressen werden gesucht …');
@@ -95,14 +112,14 @@ async function strecke({ start, ziel, startWahl, zielWahl }) {
   const rast = node('Raststätten', out.basis).then(r => melde('raststaetten', { liste: r[0].json.raststaetten, fehler: r[0].json.raststaettenFehler }));
   const verkehr = await node('Verkehrsmeldungen', out.basis);
   melde('verkehr', { ...verkehr[0].json.verkehr, min: verkehr[0].json.dauer_mit_verkehr_min });
-  melde('wetter', { ...(await node('Wetter', verkehr))[0].json.wetter, orteStand: 'laden' });
+  await wetter(verkehr, 'laden');
   melde('bereit');                                                    // ab hier sind Spritpreise möglich
   melde('status', 'Orte und Raststätten werden geladen. Das kann bis zu einer Minute dauern, wenn OpenStreetMap ausgelastet ist.');
 
   const o = (await orte)[0].json;
   // Dörfer weglassen: Ortsliste und Wetterwarnungen nennen nur Städte
   const mitOrten = [{ json: { ...verkehr[0].json, abschnitte: verkehr[0].json.abschnitte.map((a, n) => ({ ...a, orte: (o.abschnitte[n]?.orte || []).filter(x => x.art !== 'village') })) } }];
-  melde('wetter', { ...(await node('Wetter', mitOrten))[0].json.wetter, orteStand: o.orteFehler ? 'fehler' : 'da' });
+  await wetter(mitOrten, o.orteFehler ? 'fehler' : 'da');
   await rast;
   melde('fertig');
 }
@@ -135,7 +152,8 @@ async function tanken({ speicher, key, dienst }) {
 }
 
 onmessage = async ({ data }) => {
-  try { await (data.typ === 'strecke' ? strecke(data) : tanken(data)); }
+  if (data.zeit) zeit = data.zeit;
+  try { await (data.typ === 'strecke' ? strecke(data) : data.typ === 'zeit' ? wetter() : tanken(data)); }
   catch (e) {
     const netz = /HTTP \d|fetch|timed out|timeout|NetworkError/i.test(e.message);
     melde('fehler', { bei: data.typ, text: netz ? 'Ein Dienst antwortet gerade nicht. Bitte in ein paar Minuten noch einmal versuchen.' : e.message });

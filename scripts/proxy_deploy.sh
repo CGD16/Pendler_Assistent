@@ -16,4 +16,5 @@ URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' "$AUSGABE" | head -1 || true)
 [ -n "$URL" ] || { echo "❌ Adresse des Dienstes nicht gefunden, Webseite unverändert"; exit 1; }
 sed -i -E "s#^export const PREISDIENST = .*#export const PREISDIENST = '$URL';#" docs/config.js
 sed -i -E "/Content-Security-Policy/{s# https://[a-z0-9.-]+\.workers\.dev##g;s#(https://creativecommons\.tankerkoenig\.de)#\1 $URL#}" docs/index.html
+python3 scripts/web_version.py
 echo "✅ Dienst läuft unter $URL und ist in docs/ eingetragen. Jetzt committen und pushen."

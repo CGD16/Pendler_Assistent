@@ -14,3 +14,4 @@ WF="workflows/Route und Verkehrsmeldungen.json"
 } > docs/nodes.js.neu
 mv docs/nodes.js.neu docs/nodes.js
 echo "✅ docs/nodes.js erzeugt"
+python3 scripts/web_version.py

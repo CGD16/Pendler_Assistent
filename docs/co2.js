@@ -13,7 +13,7 @@ const kern = s => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9 ]/g, '');
 const ZUSATZ = { VOLKSWAGEN: 'vw', 'MERCEDES-BENZ': 'mercedes benz' };
 
 export async function ladeAutos() {
-  const r = await fetch('autos.json');
+  const r = await fetch('autos.json?v=45a1eb0a');
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const d = await r.json();
   const jahre = d.autos.map(a => a[9]), neu = Math.max(...jahre), alt = Math.min(...jahre);

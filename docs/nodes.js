@@ -601,18 +601,21 @@ function sekundenBis(km) {
   return ohneStau * faktor;
 }
 
-const abfahrt = Math.floor(Date.now() / 1000);
+const abfahrt = basis.abfahrt_unix || Math.floor(Date.now() / 1000);       // Wunschzeit der Webseite, sonst jetzt
 const punkte = (basis.abschnitte || []).map(a => ({
   km: a.km_ab_start, lat: a.position.lat, lon: a.position.lon, zeit: abfahrt + Math.round(sekundenBis(a.km_ab_start))
 }));
 
 // ---------- Abrufen: ein Request für alle Punkte ----------
 const viertel = Math.ceil((punkte.length ? punkte[punkte.length - 1].zeit - abfahrt : 0) / 900) + 4;
+const lokal = s => new Date(Math.floor(s / 900) * 900000).toLocaleString('sv-SE', { timeZone: 'Europe/Berlin' }).slice(0, 16).replace(' ', 'T');
 const url = 'https://api.open-meteo.com/v1/forecast'
   + `?latitude=${punkte.map(p => p.lat.toFixed(3)).join(',')}&longitude=${punkte.map(p => p.lon.toFixed(3)).join(',')}`
   + '&minutely_15=temperature_2m,precipitation,snowfall,weather_code,wind_gusts_10m,visibility'
   + '&hourly=soil_temperature_0cm'
-  + `&past_minutely_15=24&forecast_minutely_15=${viertel}&past_hours=1&forecast_hours=${Math.ceil(viertel / 4) + 2}`
+  + (basis.abfahrt_unix
+    ? `&start_minutely_15=${lokal(abfahrt - 21600)}&end_minutely_15=${lokal(abfahrt + viertel * 900)}&start_hour=${lokal(abfahrt - 3600)}&end_hour=${lokal(abfahrt + viertel * 900 + 3600)}`
+    : `&past_minutely_15=24&forecast_minutely_15=${viertel}&past_hours=1&forecast_hours=${Math.ceil(viertel / 4) + 2}`)
   + '&timeformat=unixtime&timezone=Europe%2FBerlin';
 let orte = null, fehler = punkte.length ? null : 'keine Routenpunkte';
 for (const pause of punkte.length ? PAUSEN : []) {

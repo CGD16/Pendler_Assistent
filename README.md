@@ -30,6 +30,7 @@ Die Seite in `docs/` läuft komplett im Browser, ohne n8n und ohne Server. Sie z
 - **Adressvorschläge** beim Tippen, ab 3 Zeichen über Photon.
 - **Lokal ansehen:** `python3 -m http.server 8000 --directory docs`, dann <http://localhost:8000> öffnen.
 - **Veröffentlichen:** auf GitHub unter *Settings → Pages* die Quelle *Deploy from a branch*, Branch `main`, Ordner `/docs` wählen.
+- **Vor jedem Commit an der Webseite** `python3 scripts/web_version.py` ausführen. Es versieht die Dateien mit einer Versionsnummer, damit Browser nie alte und neue Dateien mischen.
 - **Gleicher Code wie n8n:** Nach Änderungen am Routen-Workflow `./scripts/web_build.sh` ausführen, das erzeugt `docs/nodes.js` neu.
 
 Adresssuche und Route kommen hier von [Photon](https://photon.komoot.io) und [OSRM](https://project-osrm.org) statt von OpenRouteService. Fahrzeiten können deshalb leicht vom n8n-Workflow abweichen. Beides sind freie Demo-Dienste ohne Verfügbarkeitsgarantie.
@@ -146,7 +147,7 @@ python3 scripts/autos_build.py
 
 ### Bahn und Bus
 
-Verbindungen kommen von [Transitous](https://transitous.org), eine Anfrage pro Strecke und pro Suche mit Wunschzeit (Abfahrt ab, Ankunft bis). Der Dienst ist frei für nicht kommerzielle Open-Source-Projekte. Die [Nutzungsregeln](https://transitous.org/api/) verlangen unter anderem einen Link auf die Quellen und eine Kontaktmöglichkeit auf der Webseite, und ab 720 Anfragen am Tag eine Absprache.
+Verbindungen kommen von [Transitous](https://transitous.org), eine Anfrage pro Strecke und pro geänderter Wunschzeit (Abfahrt um, Ankunft bis). Die Wunschzeit gilt auch für Fahrt und Wetter mit dem Auto. Der Dienst ist frei für nicht kommerzielle Open-Source-Projekte. Die [Nutzungsregeln](https://transitous.org/api/) verlangen unter anderem einen Link auf die Quellen und eine Kontaktmöglichkeit auf der Webseite, und ab 720 Anfragen am Tag eine Absprache.
 
 Der CO₂-Vergleich gilt je Person und enthält die Herstellung von Kraftstoff und Strom ([Umweltbundesamt, 2024](https://www.umweltbundesamt.de/themen/verkehr/emissionsdaten)): Fernzug 26, Fernbus 30, Straßen-, Stadt- und U-Bahn 42, Nahverkehrszug 44 und Linienbus 90 g je Personenkilometer.
 
