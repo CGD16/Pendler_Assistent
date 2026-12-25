@@ -133,7 +133,7 @@ Beide brechen ab oder überspringen die Datei, wenn sonst Änderungen verloren g
 
 ### CO₂ je Automodell
 
-Die Webseite berechnet den CO₂-Ausstoß für die Strecke. Die Modellliste `docs/autos.json` entsteht aus `data/data_cleaned_cars.csv` (nicht im Repo, Quelle: [Europäische Umweltagentur](https://co2cars.apps.eea.europa.eu), Neuzulassungen in Deutschland 2025, vorläufig, CC BY 4.0):
+Die Webseite berechnet den CO₂-Ausstoß für die Strecke. Die Modellliste `docs/autos.json` entsteht aus `data/data_cleaned_cars.csv` (nicht im Repo, Quelle: [Europäische Umweltagentur](https://co2cars.apps.eea.europa.eu), Neuzulassungen in Deutschland, CC BY 4.0). Bisher ist nur der vorläufige Jahrgang 2025 enthalten. Weitere Jahrgänge übernimmt das Skript mit Baujahr, auch aus Zusatzdateien wie `data/data_cleaned_cars_2011.csv`:
 
 ```bash
 python3 scripts/autos_build.py

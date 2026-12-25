@@ -1,6 +1,6 @@
 // Oberfläche. Gerechnet wird in worker.js.
 import { PREISDIENST } from './config.js';
-import { ladeAutos, autoMitId, sucheAutos, kraftstoff, alltag, fuerStrecke, mitVerbrauch } from './co2.js';
+import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, alltag, fuerStrecke, mitVerbrauch } from './co2.js';
 const $ = id => document.getElementById(id);
 const zahl = (x, n = 1) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: n, minimumFractionDigits: n === 1 ? 0 : n });
 const dauer = min => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
@@ -170,16 +170,17 @@ function zeigeCo2() {
     const c = fuerStrecke(wagen, km);
     if (c.art === 'strom') return $('co2').replaceChildren(gross(c.kg), p('', `bei der Stromerzeugung, 0 kg aus dem Auspuff. ${wagen.text}, ${zahl(c.kwh)} kWh.`),
       p('klein', `Normverbrauch (WLTP) und deutscher Strommix 2025 mit ${c.strommix} g CO₂ je kWh. Mit Ökostrom ist es weniger, im Winter und bei hohem Tempo mehr.`));
-    return $('co2').replaceChildren(gross(c.kg), p('', `${c.art === 'alltag' ? 'im Alltag geschätzt' : 'nach Norm (WLTP)'}. ${wagen.text}, ${Math.round(c.g)} g/km, ca. ${zahl(c.liter)} l.`),
-      c.plugin ? p('ereignis', `Der Normwert von ${kg(c.norm)} gilt nur, wenn du sehr oft lädst. Laut EU-Kommission stoßen Plug-in-Hybride im Alltag im Schnitt 100 g/km mehr aus. Der Ladestrom ist nicht mitgerechnet.`)
+    return $('co2').replaceChildren(gross(c.kg), p('', `${c.art === 'alltag' ? 'im Alltag geschätzt' : `nach Norm (${c.norm_name})`}. ${wagen.text}, ${Math.round(c.g)} g/km, ca. ${zahl(c.liter)} l.`),
+      wagen.nefz ? p('ereignis', `NEFZ ist die alte Messnorm. Sie liegt meist deutlich unter dem Alltag${c.plugin ? ', bei Plug-in-Hybriden ganz besonders' : ''}. Genauer wird es mit deinem echten Verbrauch.`) : '',
+      wagen.nefz ? '' : c.plugin ? p('ereignis', `Der Normwert von ${kg(c.norm)} gilt nur, wenn du sehr oft lädst. Laut EU-Kommission stoßen Plug-in-Hybride im Alltag im Schnitt 100 g/km mehr aus. Der Ladestrom ist nicht mitgerechnet.`)
         : p('klein', [c.art === 'alltag' && `Nach Norm (WLTP) ${kg(c.norm)}`, c.von !== c.bis && `${c.art === 'alltag' ? 'je' : 'Je'} nach Motor ${kg(c.von)} bis ${kg(c.bis)}`].filter(Boolean).join(', ') + '.',
           c.mehr ? ` Laut EU-Kommission sind es im Alltag im Schnitt ${zahl(c.mehr)} % mehr.` : ''),
-      c.art === 'alltag' ? p('klein', 'Du kennst deinen echten Verbrauch? ', aendern) : '');
+      c.art === 'alltag' || wagen.nefz ? p('klein', 'Du kennst deinen echten Verbrauch? ', aendern) : '');
   }
   const c = mitVerbrauch(sorte, l100, km);
   $('co2').replaceChildren(...(c ? [gross(c.kg), p('', `bei ${zahl(l100)} l/100 km ${sorte}, ${Math.round(c.g)} g/km, zusammen ca. ${zahl(c.liter)} l.`)] : [p('leer', 'CO₂ ist gerade nicht berechenbar.')]),
     p('klein', wagen ? `Gerechnet mit deinem Verbrauch statt dem Modellwert für ${wagen.text}. `
-      : text ? `„${text}“ ist nicht ausgewählt. Bitte oben einen Vorschlag anklicken. Die Liste enthält Neuwagen von 2025, für ältere Autos trägst du den Verbrauch ein. `
+      : text ? `„${text}“ ist nicht ausgewählt. Bitte oben einen Vorschlag anklicken. Die Liste enthält Neuwagen aus ${jahrgaenge()}. Fehlt dein Auto, trägst du den Verbrauch ein. `
       : 'Für dein Auto wählst du oben das Modell oder trägst den Verbrauch ein. ', aendern));
 }
 function nimmWagen(a) {
@@ -188,7 +189,7 @@ function nimmWagen(a) {
     eigen = false; merke('eigen', false);
     const k = kraftstoff(a);
     if (k === 'Diesel') $('sorte').value = 'Diesel'; else if (k && $('sorte').value === 'Diesel') $('sorte').value = 'E10';
-    if (k) $('verbrauch').value = Math.max(1, alltag(a).l).toFixed(1);
+    if (k) $('verbrauch').value = Math.max(1, (alltag(a) ?? { l: a.liter }).l).toFixed(1);
     merkeAuto();
   }
   if (ohneSprit()) { $('preise').replaceChildren(); spritEbene?.remove(); }
@@ -271,6 +272,8 @@ $('wagen').addEventListener('input', () => { if (wagen) nimmWagen(null); else ze
 ladeAutos().then(() => {
   const a = autoMitId(lies('wagen', null));
   if (a && !$('wagen').value) { wagen = a; $('wagen').value = a.text; spritBereit(); }
+  $('auto-jahre').textContent = jahrgaenge();
+  if (jahrgaenge().includes('bis')) $('wagen').placeholder = 'Modell und Baujahr, z. B. VW Golf 2015';
   zeigeCo2();
 }).catch(() => { $('wagen').placeholder = 'Modellliste gerade nicht verfügbar'; });
 
