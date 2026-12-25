@@ -44,6 +44,8 @@ button.leise { background: transparent; border: 1px solid #ffffff99; padding-inl
 button.link { all: unset; cursor: pointer; text-decoration: underline; }
 button.link:focus-visible { outline: 3px solid #f2b705; }
 .beispiel { font-size: .9rem; }
+#standort { position: absolute; top: 0; right: 0; font-size: .875rem; }
+#standort:disabled { opacity: .6; cursor: default; }
 
 #status, #fehler { margin: 1.25rem 0 0; padding: .7rem 1rem; border-radius: .4rem; background: var(--flaeche); }
 #status::before { content: ""; display: inline-block; width: .8em; height: .8em; margin-right: .6em; border: 2px solid var(--link); border-right-color: transparent; border-radius: 50%; animation: dreh 1s linear infinite; }

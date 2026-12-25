@@ -1,7 +1,7 @@
 // Oberfläche. Gerechnet wird in worker.js.
-import { PREISDIENST } from './config.js?v=ace1719f';
-import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=ace1719f';
-import { verbindungen, puenktlich, ankunftStatus } from './oeffis.js?v=ace1719f';
+import { PREISDIENST } from './config.js?v=3a49e704';
+import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=3a49e704';
+import { verbindungen, puenktlich, ankunftStatus } from './oeffis.js?v=3a49e704';
 const $ = id => document.getElementById(id);
 const zahl = (x, n = 1) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: n, minimumFractionDigits: n === 1 ? 0 : n });
 const dauer = min => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
@@ -452,13 +452,47 @@ function zuruecksetzen() {
 }
 $('suche').addEventListener('submit', e => {
   e.preventDefault(); zuruecksetzen(); for (const zu of Object.values(schliesse)) zu();
-  worker = new Worker('worker.js?v=ace1719f', { type: 'module' });
+  worker = new Worker('worker.js?v=3a49e704', { type: 'module' });
   worker.onmessage = ({ data }) => zeige[data.schritt](data.daten);
   worker.onerror = () => zeige.fehler({ bei: 'strecke', text: 'Die Berechnung konnte nicht gestartet werden. Bitte die Seite neu laden.' });
   worker.postMessage({ typ: 'strecke', start: $('start').value.trim(), ziel: $('ziel').value.trim(), startWahl: wahl.start, zielWahl: wahl.ziel, zeit: wunsch() });
 });
 // Neue Eingabe: Ergebnis und Bestätigung gelten nicht mehr
 for (const id of ['start', 'ziel']) $(id).addEventListener('input', () => { wahl[id] = null; if (worker) zuruecksetzen(); });
+// ---------- Eigener Standort als voreingestellter Start ----------
+async function adresseBei({ latitude, longitude }) {
+  const q = new URLSearchParams({ lat: latitude.toFixed(5), lon: longitude.toFixed(5), lang: 'de', limit: 10, radius: 0.5 });
+  const r = await fetch(`https://photon.komoot.io/reverse?${q}`, { signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const alle = (await r.json()).features || [], de = alle.filter(f => f.properties.countrycode === 'DE');
+  if (alle.length && !de.length) return null;                         // Ausland
+  const f = de.find(x => x.properties.street && x.properties.housenumber) || de.find(x => x.properties.street) || de[0];
+  if (!f) return null;
+  // Straße und Nummer statt des Namens, sonst stünde dort z. B. ein Geschäft im selben Haus
+  return vorschlag(f.properties.street ? { ...f, properties: { ...f.properties, name: f.properties.housenumber ? undefined : f.properties.street } } : f);
+}
+async function standort(automatisch) {
+  const info = t => { $('standort-info').textContent = t; $('standort-info').hidden = !t; }, feld = $('start'), vorher = feld.value;
+  const frei = () => feld.value === vorher;                           // inzwischen Getipptes nie überschreiben
+  if (!navigator.geolocation) return automatisch || info('Dein Browser kann den Standort nicht bestimmen.');
+  $('standort').disabled = true; info(automatisch ? '' : 'Standort wird gesucht …');
+  try {
+    const { coords } = await new Promise((ja, nein) => navigator.geolocation.getCurrentPosition(ja, nein, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }));
+    if (!frei()) return info('');
+    const v = await adresseBei(coords);
+    if (!frei()) return info('');
+    if (!v) return info('An deinem Standort wurde keine Adresse in Deutschland gefunden. Bitte den Start eintippen.');
+    if (worker) zuruecksetzen();
+    schliesse.start(); feld.value = v.text; wahl.start = v;
+    info(coords.accuracy > 300 ? `Dein Standort ist nur auf etwa ${coords.accuracy < 1000 ? `${Math.round(coords.accuracy / 100) * 100} m` : `${zahl(coords.accuracy / 1000, coords.accuracy < 10000 ? 1 : 0)} km`} genau. Bitte den Start prüfen.` : '');
+  } catch (e) {
+    info(automatisch ? '' : e.code === 1 ? 'Der Standort ist für diese Seite gesperrt. Du kannst ihn in den Browser-Einstellungen erlauben oder den Start eintippen.' : 'Der Standort ist gerade nicht verfügbar. Bitte den Start eintippen.');
+  } finally { $('standort').disabled = false; }
+}
+$('standort').addEventListener('click', () => standort(false));
+$('start').addEventListener('input', () => { $('standort-info').hidden = true; });
+if (!$('start').value) standort(true);                                // beim Öffnen, der Browser fragt vorher um Erlaubnis
+
 $('tauschen').addEventListener('click', () => { [$('start').value, $('ziel').value] = [$('ziel').value, $('start').value]; [wahl.start, wahl.ziel] = [wahl.ziel, wahl.start]; if (worker) zuruecksetzen(); });
 $('beispiel').addEventListener('click', () => { wahl.start = wahl.ziel = null; $('start').value = 'Bahnhofplatz 9, 90443 Nürnberg'; $('ziel').value = 'Bayerstraße 10A, 80335 München'; $('suche').requestSubmit(); });
 
