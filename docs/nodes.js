@@ -970,7 +970,7 @@ if (!verbrenner) zeilen.push(`⛽ Für „${sorteText}“ gibt es keine Spritpre
 else {
   zeilen.push(`⛽ Günstig tanken (${sorteText}, ${liter} l)`);
   empfehlungen.forEach((t, i) => zeilen.push(`${i + 1}. ${eur(t[sorte], 3)} € ${t.marke}, ${[t.adresse, t.ort].filter(Boolean).join(', ')} – km ${t.km}, ` +
-    (t.umweg_km ? `ca. ${eur(t.umweg_km, 1)} km Umweg` : 'direkt am Weg') + (t.ersparnis_eur > 0 ? `, spart ${eur(t.ersparnis_eur, 2)} €` : '')));
+    (t.umweg_km ? `ca. ${eur(t.umweg_km, 1)} km Umweg` : 'direkt am Weg') + (t.ersparnis_eur > 0 ? `, ${eur(t.ersparnis_eur, 2)} € billiger als im Durchschnitt` : '')));
   if (empfehlungen.length) zeilen.push(`Durchschnitt ${eur(schnitt, 3)} € bei ${auswahl.length} geöffneten Tankstellen bis ${KORRIDOR_KM} km neben der Route, Stand ${uhr(aeltestes)}`);
   else if (bereiche.length) zeilen.push('Keine geöffnete Tankstelle mit Preis gefunden');
   if (bereiche.length && !ganz) zeilen.push(`ℹ️ Bisher geprüft: ${teile.map(t => `km ${t.von}–${t.bis}`).join(', ')} von ${Math.round(basis.distanz_km)}. Der nächste Lauf nach 5 Minuten ergänzt weitere Preise.`);

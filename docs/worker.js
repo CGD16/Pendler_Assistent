@@ -1,5 +1,5 @@
 // Rechnet im Hintergrund, damit die Seite bedienbar bleibt. Nutzt denselben Code wie die n8n-Nodes.
-import { nodes } from './nodes.js?v=d857feb2';
+import { nodes } from './nodes.js?v=b6b0164d';
 
 const out = {};
 const melde = (schritt, daten) => postMessage({ schritt, daten });

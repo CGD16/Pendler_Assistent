@@ -1,7 +1,7 @@
 // Oberfläche. Gerechnet wird in worker.js.
-import { PREISDIENST } from './config.js?v=d857feb2';
-import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=d857feb2';
-import { verbindungen, puenktlich, ankunftStatus } from './oeffis.js?v=d857feb2';
+import { PREISDIENST } from './config.js?v=b6b0164d';
+import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=b6b0164d';
+import { verbindungen, puenktlich, ankunftStatus } from './oeffis.js?v=b6b0164d';
 const $ = id => document.getElementById(id);
 const zahl = (x, n = 1) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: n, minimumFractionDigits: n === 1 ? 0 : n });
 const dauer = min => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
@@ -146,7 +146,8 @@ const zeige = {
     const liste = s.empfehlungen.map((t, i) => {
       pin([t.lat, t.lng], String(i + 1), `${t.marke}, ${t.adresse}: ${zahl(t[sorte], 3)} €`);
       return el('li', { class: 'tanke' }, el('span', { class: 'preis' }, `${zahl(t[sorte], 3)} €`), el('div', {}, el('strong', {}, t.marke), `, ${[t.adresse, t.ort].filter(Boolean).join(', ')}`,
-        p('', [`km ${zahl(t.km)}`, t.umweg_km ? `ca. ${zahl(t.umweg_km)} km Umweg` : 'direkt am Weg', t.ersparnis_eur > 0 && `spart ${zahl(t.ersparnis_eur, 2)} €`].filter(Boolean).join(' · '))));
+        p('', [`km ${zahl(t.km)}`, t.umweg_km ? `ca. ${zahl(t.umweg_km)} km Umweg` : 'direkt am Weg'].filter(Boolean).join(' · ')),
+        t.ersparnis_eur > 0 ? p('gut', `${eur(t.ersparnis_eur, 2)} billiger als im Durchschnitt`) : ''));
     });
     ebene = alt;
     $('preise').replaceChildren(...[
@@ -451,7 +452,7 @@ function zuruecksetzen() {
 }
 $('suche').addEventListener('submit', e => {
   e.preventDefault(); zuruecksetzen(); for (const zu of Object.values(schliesse)) zu();
-  worker = new Worker('worker.js?v=d857feb2', { type: 'module' });
+  worker = new Worker('worker.js?v=b6b0164d', { type: 'module' });
   worker.onmessage = ({ data }) => zeige[data.schritt](data.daten);
   worker.onerror = () => zeige.fehler({ bei: 'strecke', text: 'Die Berechnung konnte nicht gestartet werden. Bitte die Seite neu laden.' });
   worker.postMessage({ typ: 'strecke', start: $('start').value.trim(), ziel: $('ziel').value.trim(), startWahl: wahl.start, zielWahl: wahl.ziel, zeit: wunsch() });
