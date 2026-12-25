@@ -1,7 +1,7 @@
 // Oberfläche. Gerechnet wird in worker.js.
-import { PREISDIENST } from './config.js?v=45a1eb0a';
-import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, alltag, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=45a1eb0a';
-import { verbindungen } from './oeffis.js?v=45a1eb0a';
+import { PREISDIENST } from './config.js?v=a4ede0f6';
+import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, alltag, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=a4ede0f6';
+import { verbindungen, puenktlich, ankunftStatus } from './oeffis.js?v=a4ede0f6';
 const $ = id => document.getElementById(id);
 const zahl = (x, n = 1) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: n, minimumFractionDigits: n === 1 ? 0 : n });
 const dauer = min => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
@@ -54,11 +54,11 @@ function pin(pos, zeichen, titel) {
 
 // ---------- Anzeigen ----------
 const orteTitel = (n, offen) => offen ? 'Orte zuklappen' : n === 1 ? '1 Ort an der Strecke' : `${n} Orte an der Strecke`;
-let adressen, min, km, verzug = 0, autoAn = '';
+let adressen, min, km, lage = null, autoAn = '', verkehrUhr = '', verkehrPause, verkehrEbene;
 function fakten(stau = 0) {
   $('fakten').replaceChildren(el('strong', {}, dauer(min)),
     stau ? el('span', { class: 'verzug' }, `, davon ${stau} min Verzögerung`) : '',
-    ` · ${zahl(km)} km · Stand ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`);
+    ` · ${zahl(km)} km${verkehrUhr ? ` · Verkehr Stand ${verkehrUhr} Uhr` : ''}`);
 }
 const zeige = {
   status: t => { $('status').textContent = t; $('status').hidden = false; },
@@ -75,12 +75,14 @@ const zeige = {
     spritBereit(); ladeOeffis();
   },
   auto(a) {
-    autoAn = uhr(a.an); min = a.min; fakten(a.aktuell ? verzug : 0);
-    $('auto-zeit').replaceChildren(...losfahren(a.ab, a.an, `${dauer(a.min)} mit dem Auto`), a.aktuell ? '' : p('klein', 'Ohne Staus gerechnet, denn die Verkehrslage ist nur für jetzt bekannt. Plane etwas Reserve ein.'));
+    autoAn = uhr(a.an); min = a.min; fakten(a.aktuell ? lage.verzoegerung_min : 0);
+    $('auto-zeit').replaceChildren(...losfahren(a.ab, a.an, `${dauer(a.min)} mit dem Auto`, a.aktuell ? autoStatus() : null), ...a.aktuell ? hochrechnung(a) : [p('klein', 'Ohne Staus gerechnet, denn die Verkehrslage ist nur für jetzt bekannt. Plane etwas Reserve ein.')]);
     $('verkehr-hinweis').hidden = a.aktuell; $('verkehr-hinweis').textContent = `Stand jetzt, nicht für deine Abfahrt ${tag(a.ab)}um ${uhr(a.ab)} Uhr.`;
   },
   verkehr(v) {
-    verzug = v.verzoegerung_min;
+    lage = v; verkehrUhr = uhr(Date.now());
+    verkehrEbene?.remove(); verkehrEbene = L.layerGroup().addTo(karte);
+    const alt = ebene; ebene = verkehrEbene;                          // eigene Ebene, damit Aktualisieren nichts doppelt einzeichnet
     const punkt = m => {
       const stelle = linie.slice(index(m.km_von), index(m.km_bis) + 1);
       if (m.art !== 'Baustelle') {
@@ -88,7 +90,7 @@ const zeige = {
         pin(stelle[0] || linie[index(m.km_von)], m.art === 'Sperrung' ? '⛔' : '⚠️', `${m.autobahn}: ${m.ort}${m.ereignis ? ` – ${m.ereignis}` : ''}`);
       }
       return el('li', {}, el('span', { class: 'marke' }, m.autobahn), el('strong', {}, m.art === 'Sperrung' ? `Sperrung ${m.ort}` : m.ort),
-        m.verzoegerung_min ? el('span', { class: 'stau' }, ` +${m.verzoegerung_min} min`) : '',
+        m.verzoegerung_min ? el('span', { class: 'stau' }, ` ${m.geschaetzt ? 'geschätzt ' : ''}+${m.verzoegerung_min} min${m.trend ? `, ${m.trend}` : ''}`) : m.dauer_unbekannt ? el('span', { class: 'puls unklar' }, 'Dauer nicht gemeldet') : '',
         p('', [m.ereignis, m.tempolimit && `max. ${m.tempolimit} km/h`, `km ${zahl(m.km_von)} bis ${zahl(m.km_bis)}`].filter(Boolean).join(' · ')));
     };
     const wichtig = v.meldungen.filter(m => m.art !== 'Baustelle'), bau = v.meldungen.filter(m => m.art === 'Baustelle');
@@ -96,6 +98,9 @@ const zeige = {
       wichtig.length ? el('ul', { class: 'liste' }, wichtig.map(punkt)) : v.hinweise.length ? '' : p('ruhig', 'Keine Staus oder Sperrungen gemeldet.'),
       bau.length ? el('details', {}, el('summary', {}, bau.length === 1 ? '1 Baustelle' : `${bau.length} Baustellen`), el('ul', { class: 'liste' }, bau.map(punkt))) : '',
       ...v.hinweise.map(h => p('leer', h))].filter(Boolean));
+    ebene = alt;
+    $('verkehr-neu').hidden = !v.autobahnen.length; $('verkehr-neu').disabled = true; clearTimeout(verkehrPause);
+    verkehrPause = setTimeout(() => { $('verkehr-neu').disabled = false; }, 60000);   // schont die Autobahn-API
   },
   wetter(w) {
     if (w.fehler) return $('fahrt').replaceChildren(p('leer', 'Wetterdaten sind gerade nicht verfügbar.'));
@@ -163,6 +168,19 @@ const zeige = {
   }
 };
 
+// ---------- Verkehrslage fürs Auto: rot bei Verzögerung, grün bei freier Fahrt, grau ohne Daten ----------
+function autoStatus() {
+  if (lage.verzoegerung_min) return ['stau', `${lage.meldungen.some(m => m.geschaetzt) ? 'ca. ' : ''}+${lage.verzoegerung_min} min`];
+  if (lage.unbekannt) return ['stau', 'Behinderung gemeldet'];
+  return lage.geprueft ? ['puenktlich', 'Autobahn frei'] : ['unklar', lage.autobahnen.length ? 'Verkehrslage unvollständig' : 'keine Staudaten'];
+}
+function hochrechnung(a) {
+  const mehr = lage.hochrechnung_min - lage.verzoegerung_min, frueher = wunsch().art === 'an' && a.ab - mehr * 60000 > Date.now();
+  return [mehr > 0 ? p('ereignis', `Hochrechnung: Der Stau nimmt zu. Wächst er so weiter, werden es bis zu +${lage.hochrechnung_min} min. ${frueher ? `Fahr zur Sicherheit ${mehr} min früher los.` : `Ankunft dann gegen ${tag(a.an + mehr * 60000)}${uhr(a.an + mehr * 60000)} Uhr.`}`) : '',
+    lage.unbekannt ? p('ereignis', `${lage.unbekannt === 1 ? 'Für eine Behinderung' : `Für ${lage.unbekannt} Behinderungen`} auf der Strecke ist keine Dauer gemeldet. Das ist nicht eingerechnet.`) : ''].filter(Boolean);
+}
+$('verkehr-neu').addEventListener('click', () => { if (worker && lage) { $('verkehr-neu').disabled = true; worker.postMessage({ typ: 'verkehr', zeit: wunsch() }); } });
+
 // ---------- CO2: gewähltes Automodell oder eigener Verbrauch ----------
 let wagen = null, eigen = lies('eigen', false);                       // eigen: Verbrauch selbst eingetragen, geht vor Modellwert
 const ohneSprit = () => !!wagen && !kraftstoff(wagen);
@@ -196,14 +214,23 @@ function zeigeCo2() {
     p('klein', 'Alle Werte gelten für eine Person und eine Fahrt. Bei den Öffis sind es Durchschnittswerte für Deutschland, Strom und Kraftstoff samt Herstellung.'));
 }
 // ---------- Bahn und Bus ----------
-let oeffis = null, oeffiAbbruch;                                      // null: lädt noch, 'fehler' oder Liste
+let oeffis = null, ausfaelle = [], oeffiAbbruch, oeffiPause;                                      // null: lädt noch, 'fehler' oder Liste
 async function ladeOeffis() {
-  oeffiAbbruch?.abort(); oeffis = null; zeigeOeffis();
+  oeffiAbbruch?.abort(); oeffis = null; ausfaelle = []; $('oeffi-stand').hidden = true; zeigeOeffis();
   const dieser = oeffiAbbruch = new AbortController(), w = wunsch();
   let ergebnis;
   try { ergebnis = await verbindungen(linie[0], linie[linie.length - 1], { zeit: new Date(w.ms ?? Date.now()), ankunft: w.art === 'an' }, dieser.signal); } catch { ergebnis = 'fehler'; }
-  if (!dieser.signal.aborted) { oeffis = ergebnis; zeigeOeffis(); }
+  if (dieser.signal.aborted) return;
+  if (Array.isArray(ergebnis)) {                                      // ausgefallene Verbindungen nennen, aber nicht empfehlen
+    ausfaelle = [...new Set(ergebnis.flatMap(v => v.ausfall).map(t => `${t.name} um ${uhr(t.ab)} Uhr ab ${t.von}`))];
+    ergebnis = ergebnis.filter(v => !v.ausfall.length);
+  }
+  oeffis = ergebnis; zeigeOeffis();
+  $('oeffi-uhr').textContent = `Stand ${uhr(Date.now())} Uhr`; $('oeffi-stand').hidden = false;
+  $('oeffi-neu').disabled = true; clearTimeout(oeffiPause);           // schont Transitous
+  oeffiPause = setTimeout(() => { $('oeffi-neu').disabled = false; }, 30000);
 }
+$('oeffi-neu').addEventListener('click', () => { if (linie.length) ladeOeffis(); });
 // Ankunft bis: möglichst spät los. Sonst: möglichst früh da.
 function empfehlung() {
   if (!Array.isArray(oeffis)) return null;
@@ -211,26 +238,30 @@ function empfehlung() {
   return [...passend].sort(w.art === 'an' ? (a, b) => b.ab - a.ab || a.min - b.min : (a, b) => a.an - b.an || b.ab - a.ab)[0] || oeffis[0];
 }
 // Losfahrzeit für Auto und Öffis im selben Aufbau
-function losfahren(ab, an, zusatz) {
+const marke = s => s ? el('span', { class: `puls ${s[0]}` }, s[1]) : '';
+function losfahren(ab, an, zusatz, status) {
   const weg = wunsch().art === 'an' && ab < Date.now() - 60000;       // Ankunft zu knapp gewählt
-  return [p(weg ? 'los stau' : 'los', weg ? `Du hättest um ${tag(ab)}${uhr(ab)} Uhr losfahren müssen` : `Losfahren: ${tag(ab)}${uhr(ab)} Uhr`), p('', `Ankunft ${tag(an)}${uhr(an)} Uhr · ${zusatz}`)];
+  return [p(weg ? 'los stau' : 'los', weg ? `Du hättest um ${tag(ab)}${uhr(ab)} Uhr losfahren müssen` : `Losfahren: ${tag(ab)}${uhr(ab)} Uhr`), p('', `Ankunft ${tag(an)}${uhr(an)} Uhr`, marke(status), ` · ${zusatz}`)];
 }
 const uhr = d => new Date(d).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 const tag = d => new Date(d).toDateString() === new Date().toDateString() ? '' : `${new Date(d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })} `;
 function zeigeOeffis() {
   if (!linie.length) return;
   zeigeCo2();
+  $('ausfaelle').replaceChildren(...ausfaelle.map(a => p('ereignis', `Fällt aus: ${a}`)));
   if (!Array.isArray(oeffis)) return $('oeffis').replaceChildren(p('leer', oeffis ? 'Verbindungen sind gerade nicht abrufbar.' : 'Verbindungen werden geladen …'));
   if (!oeffis.length) return $('oeffis').replaceChildren(p('leer', 'Keine Verbindung zu dieser Zeit mit höchstens 30 Minuten Fußweg zur Haltestelle gefunden.'));
+  const melder = t => marke(puenktlich(t));
+  const an = t => el('span', { class: !t.live ? '' : t.spaetAn > 0 ? 'stau' : 'gut' }, `an ${uhr(t.an)}`);
   const kurz = v => [dauer(v.min), v.umstiege ? `${v.umstiege}× umsteigen` : 'ohne Umstieg'].join(' · ');
   const weg = v => el('ul', { class: 'liste' }, v.teile.filter(t => !t.zuFuss || t.min > 0).map(t => el('li', {}, el('span', { class: 'zeit' }, uhr(t.ab)), ` ${t.icon} `, t.zuFuss ? `${t.min} min zu Fuß` : el('strong', {}, t.name),
-    t.spaet > 0 ? el('span', { class: 'stau' }, ` +${t.spaet} min`) : '', t.zuFuss ? '' : p('', `${t.von} → ${t.nach}, an ${uhr(t.an)}`))));
+    t.zuFuss ? '' : melder(t), t.zuFuss ? '' : p('', `${t.von} → ${t.nach}, `, an(t)))));
   const beste = empfehlung(), andere = oeffis.filter(v => v !== beste);
   const w = wunsch(), frueh = w.art === 'an' && w.ms - beste.an > 3600000;
-  $('oeffis').replaceChildren(...losfahren(+beste.ab, +beste.an, kurz(beste)), frueh ? p('ereignis', `Eine spätere Verbindung, die noch bis ${uhr(w.ms)} Uhr ankommt, wurde nicht gefunden.`) : '', weg(beste),
+  $('oeffis').replaceChildren(...losfahren(+beste.ab, +beste.an, kurz(beste), ankunftStatus(beste)), frueh ? p('ereignis', `Eine spätere Verbindung, die noch bis ${uhr(w.ms)} Uhr ankommt, wurde nicht gefunden.`) : '', weg(beste),
     andere.length ? el('details', { class: 'weitere' }, el('summary', {}, andere.length === 1 ? '1 weitere Verbindung' : `${andere.length} weitere Verbindungen`),
-      andere.map(v => el('details', { class: 'verbindung' }, el('summary', {}, el('span', { class: 'zeit' }, `${tag(v.ab)}${uhr(v.ab)} – ${uhr(v.an)}`), el('small', {}, kurz(v)),
-        el('small', {}, v.linien.map(t => `${t.icon} ${t.name}${t.spaet > 0 ? ` (+${t.spaet} min)` : ''}`).join(' → '))), weg(v)))) : '');
+      andere.map(v => el('details', { class: 'verbindung' }, el('summary', {}, el('span', { class: 'zeit' }, `${tag(v.ab)}${uhr(v.ab)} – ${uhr(v.an)}`), marke(ankunftStatus(v)), el('small', {}, kurz(v)),
+        el('small', {}, v.linien.flatMap((t, i) => [i ? ' → ' : '', `${t.icon} ${t.name}`, melder(t)]))), weg(v)))) : '');
 }
 
 // ---------- Wunschzeit im Kopf, gilt für Auto und Öffis ----------
@@ -357,13 +388,14 @@ let worker, fertig = false, spritEbene;
 function zuruecksetzen() {
   oeffiAbbruch?.abort(); worker?.terminate(); worker = null; fertig = false; spritEbene?.remove(); spritEbene = null;
   for (const id of ['status', 'fehler']) $(id).hidden = true;
+  lage = null; verkehrUhr = ''; clearTimeout(verkehrPause); verkehrEbene?.remove(); verkehrEbene = null; $('verkehr-neu').hidden = true;
   $('ergebnis').classList.add('nur-karte'); ebene?.remove(); ebene = null; linie = []; ausrichten();
   $('preise').replaceChildren(); $('auto-zeit').replaceChildren(); $('verkehr-hinweis').hidden = true;
   for (const id of ['fahrt', 'verkehr', 'rast']) $(id).replaceChildren(p('leer', 'Wird geladen …'));
 }
 $('suche').addEventListener('submit', e => {
   e.preventDefault(); zuruecksetzen(); for (const zu of Object.values(schliesse)) zu();
-  worker = new Worker('worker.js?v=45a1eb0a', { type: 'module' });
+  worker = new Worker('worker.js?v=a4ede0f6', { type: 'module' });
   worker.onmessage = ({ data }) => zeige[data.schritt](data.daten);
   worker.onerror = () => zeige.fehler({ bei: 'strecke', text: 'Die Berechnung konnte nicht gestartet werden. Bitte die Seite neu laden.' });
   worker.postMessage({ typ: 'strecke', start: $('start').value.trim(), ziel: $('ziel').value.trim(), startWahl: wahl.start, zielWahl: wahl.ziel, zeit: wunsch() });

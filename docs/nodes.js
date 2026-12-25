@@ -390,6 +390,7 @@ const API             = 'https://verkehr.autobahn.de/o/autobahn';
 const ROUTE_ABSTAND   = 100;    // m  - so nah muss eine Meldung an der Route liegen
 const MIN_UEBERLAPP   = 200;    // m  - Mindestlänge auf der Route (filtert kreuzende Autobahnen)
 const MAX_BAUSTELLEN  = 5;      // im Text, die übrigen werden nur gezählt
+const FREIE_FAHRT     = 100;    // km/h - Vergleichstempo, wenn ein Stau nur sein Tempo meldet
 const DIENSTE = { closure: 'Sperrung', warning: 'Warnung', roadworks: 'Baustelle' };
 
 // ---------- Eingaben ----------
@@ -471,13 +472,26 @@ const antworten = await Promise.all(abrufe.map(async ({ ab, dienst }) => {
     if (!Array.isArray(res?.[dienst])) throw new Error('unerwartete Antwort');
     return res[dienst].map(m => ({ ab, dienst, m }));
   } catch (err) {
-    hinweise.push(`${ab}: ${DIENSTE[dienst]}en nicht abrufbar (${err.message || err})`);
+    hinweise.push(`${ab}: ${DIENSTE[dienst].replace(/e$/, '')}en nicht abrufbar (${err.message || err})`);
     return [];
   }
 }));
 
 // ---------- Filtern und aufbereiten ----------
 const km = m => Math.round(m / 100) / 10;
+// Fehlt der Reisezeitverlust, aus Staulänge und gemeldetem Tempo schätzen
+function schaetzung(m, lage) {
+  const tempo = Number(m.averageSpeed);
+  return tempo > 0 && tempo < FREIE_FAHRT ? Math.round((lage.bis - lage.von) / 1000 * 60 * (1 / tempo - 1 / FREIE_FAHRT)) : 0;
+}
+// Hochrechnung: Ein wachsender Stau wächst bis zur Ankunft dort so weiter wie bisher, höchstens auf das Doppelte.
+// Gerechnet ab Abfahrt jetzt. Ohne Meldung "zunehmend" bleibt es beim aktuellen Wert.
+function hochrechnung(min, trend, beginn, lage) {
+  const alter = (Date.now() - Date.parse(beginn)) / 60000;
+  if (trend !== 'zunehmend' || !(alter > 0)) return min;
+  const bisDort = basis.dauer_min * lage.von / 1000 / basis.distanz_km;
+  return Math.round(min * Math.min(2, 1 + bisDort / alter));
+}
 const gesehen = new Set();
 const meldungen = [];
 for (const { ab, dienst, m } of antworten.flat()) {
@@ -487,13 +501,18 @@ for (const { ab, dienst, m } of antworten.flat()) {
   gesehen.add(m.identifier);
   const zeilen = (m.description || []).map(z => z.trim());
   const ereignis = zeilen.filter(z => z.startsWith('- ')).map(z => z.slice(2)).filter(z => !/^Reisezeitverlust/i.test(z));
+  const gemeldet = Number(m.delayTimeValue) || 0, min = gemeldet || schaetzung(m, lage);
+  const trend = (zeilen.join(' ').match(/Reisezeitverlust[^()]*\((zunehmend|abnehmend)\)/i) || [])[1]?.toLowerCase() || null;
+  const gesperrt = String(m.isBlocked) === 'true';
   meldungen.push({
     art: DIENSTE[dienst], autobahn: ab,
     ort: (m.title || '').split('|').pop().trim(),
     richtung: (m.subtitle || '').trim(),
     km_von: km(lage.von), km_bis: km(lage.bis),
-    gesperrt: String(m.isBlocked) === 'true',
-    verzoegerung_min: Number(m.delayTimeValue) || 0,
+    gesperrt,
+    verzoegerung_min: min, geschaetzt: !gemeldet && min > 0, trend,
+    hochrechnung_min: hochrechnung(min, trend, m.startTimestamp, lage),
+    dauer_unbekannt: !min && (gesperrt || !!m.abnormalTrafficType),       // Unfall oder Sperrung ohne Zeitangabe
     ereignis: ereignis.join(', ') || null,
     tempolimit: Number((zeilen.join(' ').match(/Max\. (\d+) km\/h/) || [])[1]) || null,
     richtung_sicher: lage.richtungSicher,
@@ -512,22 +531,26 @@ for (let i = 0; i < meldungen.length; i++) {
 }
 
 // Überlappende Meldungen beschreiben oft denselben Stau: je Bereich zählt nur der größte Wert
-let verzoegerung = 0, bereich = null;
-for (const m of meldungen.filter(x => x.verzoegerung_min > 0)) {
-  if (bereich && m.km_von <= bereich.bis) {
-    bereich.bis = Math.max(bereich.bis, m.km_bis);
-    bereich.min = Math.max(bereich.min, m.verzoegerung_min);
-  } else {
-    if (bereich) verzoegerung += bereich.min;
-    bereich = { bis: m.km_bis, min: m.verzoegerung_min };
+function summe(feld) {
+  let gesamt = 0, bereich = null;
+  for (const m of meldungen.filter(x => x[feld] > 0)) {
+    if (bereich && m.km_von <= bereich.bis) {
+      bereich.bis = Math.max(bereich.bis, m.km_bis);
+      bereich.min = Math.max(bereich.min, m[feld]);
+    } else {
+      if (bereich) gesamt += bereich.min;
+      bereich = { bis: m.km_bis, min: m[feld] };
+    }
   }
+  return gesamt + (bereich ? bereich.min : 0);
 }
-if (bereich) verzoegerung += bereich.min;
+const verzoegerung = summe('verzoegerung_min'), hochgerechnet = summe('hochrechnung_min');
+const unbekannt = meldungen.filter(m => m.dauer_unbekannt).length;
 
 // ---------- Text ----------
 const zeile = (icon, m) => `${icon} ${m.autobahn} km ${m.km_von}–${m.km_bis}: ${m.ort}` +
   (m.ereignis ? ` – ${m.ereignis}` : '') +
-  (m.verzoegerung_min ? ` (+${m.verzoegerung_min} min)` : '') +
+  (m.verzoegerung_min ? ` (${m.geschaetzt ? 'geschätzt ' : ''}+${m.verzoegerung_min} min${m.trend ? `, ${m.trend}` : ''})` : '') +
   (m.tempolimit ? ` (max. ${m.tempolimit} km/h)` : '');
 const nach = art => meldungen.filter(m => m.art === art);
 const baustellen = nach('Baustelle');
@@ -542,6 +565,8 @@ const adressZeilen = [`🧭 ${von.label} → ${nach_.label}`,
 const verkehrText = [
   ...adressZeilen,
   `🚗 ${basis.distanz_km} km, ca. ${dauer} min` + (verzoegerung ? ` (davon ${verzoegerung} min Verzögerung)` : ''),
+  ...(hochgerechnet > verzoegerung ? [`📈 Hochrechnung: Stau nimmt zu, bis zu ${hochgerechnet} min Verzögerung möglich`] : []),
+  ...(unbekannt ? [`❔ ${unbekannt} Behinderung${unbekannt > 1 ? 'en' : ''} ohne Zeitangabe, nicht eingerechnet`] : []),
   `🕒 Stand: ${stand} Uhr`,
   ...nach('Sperrung').map(m => zeile('⛔', m)),
   ...nach('Warnung').map(m => zeile('⚠️', m)),
@@ -555,7 +580,7 @@ return [{
   json: {
     ...basis,
     dauer_mit_verkehr_min: dauer,
-    verkehr: { stand, autobahnen, verzoegerung_min: verzoegerung, meldungen, hinweise },
+    verkehr: { stand, autobahnen, verzoegerung_min: verzoegerung, hochrechnung_min: hochgerechnet, unbekannt, geprueft, meldungen, hinweise },
     text: verkehrText + '\n\n' + basis.text
   }
 }];

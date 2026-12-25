@@ -16,13 +16,27 @@ function kilometer({ points = '', precision = 6 } = {}) {
   }
   return km;
 }
+const minuten = (ist, soll) => ist && soll ? Math.round((new Date(ist) - new Date(soll)) / 60000) : 0;
 function abschnitt(l) {
   const name = (l.displayName || l.routeShortName || '').replace(/\s*\(\d+\)$/, ''), zuFuss = l.mode === 'WALK';
   const regional = /^(RE|RB|IRE|MEX|S)\s?\d/.test(name) && NACH_ART[l.mode] === FERN;     // RE-Züge laufen im Dienst teils als Fernverkehr
   const g = zuFuss ? 0 : regional ? NAH : NACH_ART[l.mode] ?? null, km = kilometer(l.legGeometry);
   return { zuFuss, name: ['BUS', 'COACH'].includes(l.mode) && /^\w{1,5}$/.test(name) ? `Bus ${name}` : l.mode === 'TRAM' ? `Tram ${name}` : name || 'Linie', icon: zuFuss ? '🚶' : ICON[l.mode] || '🚆',
     von: l.from.name, nach: l.to.name, ab: new Date(l.startTime), an: new Date(l.endTime), min: Math.round(l.duration / 60), km, kg: g == null ? null : g * km / 1000,
-    spaet: l.realTime && l.scheduledStartTime ? Math.round((new Date(l.startTime) - new Date(l.scheduledStartTime)) / 60000) : 0 };
+    live: !!l.realTime, ausfall: !!(l.cancelled || l.from.cancelled || l.to.cancelled), spaetAb: minuten(l.startTime, l.scheduledStartTime), spaetAn: minuten(l.endTime, l.scheduledEndTime) };
+}
+// Pünktlichkeit einer Linie: [Klasse, Text]
+export function puenktlich(t) {
+  if (t.ausfall) return ['stau', 'fällt aus'];
+  if (!t.live) return ['unklar', 'nur Fahrplan'];
+  const ab = Math.max(0, t.spaetAb), an = Math.max(0, t.spaetAn);
+  if (!ab && !an) return ['puenktlich', 'pünktlich'];
+  return ['stau', ab === an ? `+${ab} min` : [ab && `ab +${ab} min`, an ? `an +${an} min` : 'an pünktlich'].filter(Boolean).join(', ')];
+}
+// Status der Ankunft am Ziel: es zählt die letzte Linie, auch wenn der Verzug erst unterwegs entsteht
+export function ankunftStatus(v) {
+  const t = v.linien[v.linien.length - 1];
+  return !t.live ? ['unklar', 'nur Fahrplan'] : t.spaetAn > 0 ? ['stau', `+${t.spaetAn} min`] : ['puenktlich', 'pünktlich'];
 }
 export async function verbindungen([vonLat, vonLng], [nachLat, nachLng], { zeit, ankunft }, signal) {
   const q = new URLSearchParams({ fromPlace: `${vonLat.toFixed(5)},${vonLng.toFixed(5)}`, toPlace: `${nachLat.toFixed(5)},${nachLng.toFixed(5)}`,
@@ -31,9 +45,9 @@ export async function verbindungen([vonLat, vonLng], [nachLat, nachLng], { zeit,
   const r = await fetch(`https://api.transitous.org/api/v5/plan?${q}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]), referrerPolicy: 'no-referrer-when-downgrade' });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const gesehen = new Set();
-  return ((await r.json()).itineraries || []).filter(i => i.legs.some(l => l.mode !== 'WALK') && !i.legs.some(l => l.cancelled)).map(i => {
+  return ((await r.json()).itineraries || []).filter(i => i.legs.some(l => l.mode !== 'WALK')).map(i => {
     const teile = i.legs.map(abschnitt), linien = teile.filter(t => !t.zuFuss);
-    return { ab: new Date(i.startTime), an: new Date(i.endTime), min: Math.round(i.duration / 60), umstiege: linien.length - 1, teile, linien,
+    return { ausfall: linien.filter(t => t.ausfall), ab: new Date(i.startTime), an: new Date(i.endTime), min: Math.round(i.duration / 60), umstiege: linien.length - 1, teile, linien,
       kg: linien.some(t => t.kg == null) ? null : linien.reduce((s, t) => s + t.kg, 0) };
   }).filter(v => { const k = `${+v.ab}|${+v.an}|${v.linien.map(t => t.name)}`; return !gesehen.has(k) && gesehen.add(k); }).sort((a, b) => a.ab - b.ab);
 }

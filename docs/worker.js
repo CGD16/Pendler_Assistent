@@ -1,5 +1,5 @@
 // Rechnet im Hintergrund, damit die Seite bedienbar bleibt. Nutzt denselben Code wie die n8n-Nodes.
-import { nodes } from './nodes.js?v=45a1eb0a';
+import { nodes } from './nodes.js?v=a4ede0f6';
 
 const out = {};
 const melde = (schritt, daten) => postMessage({ schritt, daten });
@@ -95,6 +95,14 @@ async function wetter(verkehr = letztes?.verkehr, orteStand = letztes?.orteStand
   if (nr === lauf) melde('wetter', { ...w[0].json.wetter, orteStand });
 }
 
+// Verkehrslage neu abrufen, Route und Orte bleiben
+async function neuerVerkehr() {
+  if (!letztes) return;
+  const [{ json: v }] = await node('Verkehrsmeldungen', out.basis);
+  melde('verkehr', v.verkehr);
+  await wetter([{ json: { ...v, abschnitte: letztes.verkehr[0].json.abschnitte } }], letztes.orteStand);
+}
+
 async function strecke({ start, ziel, startWahl, zielWahl }) {
   out.Eingabe = [{ json: { start, ziel, strecke_bestaetigt: false } }];
   melde('status', 'Adressen werden gesucht …');
@@ -111,14 +119,15 @@ async function strecke({ start, ziel, startWahl, zielWahl }) {
   const orte = node('Code in JavaScript1', out['HTTP Request_Coordinaten']);
   const rast = node('Raststätten', out.basis).then(r => melde('raststaetten', { liste: r[0].json.raststaetten, fehler: r[0].json.raststaettenFehler }));
   const verkehr = await node('Verkehrsmeldungen', out.basis);
-  melde('verkehr', { ...verkehr[0].json.verkehr, min: verkehr[0].json.dauer_mit_verkehr_min });
+  melde('verkehr', verkehr[0].json.verkehr);
   await wetter(verkehr, 'laden');
   melde('bereit');                                                    // ab hier sind Spritpreise möglich
   melde('status', 'Orte und Raststätten werden geladen. Das kann bis zu einer Minute dauern, wenn OpenStreetMap ausgelastet ist.');
 
   const o = (await orte)[0].json;
   // Dörfer weglassen: Ortsliste und Wetterwarnungen nennen nur Städte
-  const mitOrten = [{ json: { ...verkehr[0].json, abschnitte: verkehr[0].json.abschnitte.map((a, n) => ({ ...a, orte: (o.abschnitte[n]?.orte || []).filter(x => x.art !== 'village') })) } }];
+  const stand = letztes.verkehr[0].json;                              // der Verkehr kann inzwischen aktualisiert sein
+  const mitOrten = [{ json: { ...stand, abschnitte: stand.abschnitte.map((a, n) => ({ ...a, orte: (o.abschnitte[n]?.orte || []).filter(x => x.art !== 'village') })) } }];
   await wetter(mitOrten, o.orteFehler ? 'fehler' : 'da');
   await rast;
   melde('fertig');
@@ -153,7 +162,7 @@ async function tanken({ speicher, key, dienst }) {
 
 onmessage = async ({ data }) => {
   if (data.zeit) zeit = data.zeit;
-  try { await (data.typ === 'strecke' ? strecke(data) : data.typ === 'zeit' ? wetter() : tanken(data)); }
+  try { await (data.typ === 'strecke' ? strecke(data) : data.typ === 'zeit' ? wetter() : data.typ === 'verkehr' ? neuerVerkehr() : tanken(data)); }
   catch (e) {
     const netz = /HTTP \d|fetch|timed out|timeout|NetworkError/i.test(e.message);
     melde('fehler', { bei: data.typ, text: netz ? 'Ein Dienst antwortet gerade nicht. Bitte in ein paar Minuten noch einmal versuchen.' : e.message });

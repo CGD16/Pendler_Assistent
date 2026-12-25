@@ -1,11 +1,11 @@
 :root {
   --blau: #1251a3; --blau-tief: #0c3c7c; --auf-blau: #fff;
   --grund: #eef1f2; --flaeche: #fff; --text: #16202a; --leise: #54616d; --linie: #d3dade;
-  --link: #1251a3; --warn: #9a3a06; --warn-grund: #fdeee2; --gut: #1b6b41;
+  --link: #1251a3; --warn: #9a3a06; --rot: #b3261e; --warn-grund: #fdeee2; --gut: #1b6b41;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --grund: #11171c; --flaeche: #1a2229; --text: #e6ebee; --leise: #a0acb5; --linie: #323d46; --link: #8ab8f5; --warn: #ffb27d; --warn-grund: #3a2416; --gut: #7fd3a5; }
+  :root { --grund: #11171c; --flaeche: #1a2229; --text: #e6ebee; --leise: #a0acb5; --linie: #323d46; --link: #8ab8f5; --warn: #ffb27d; --rot: #ff8f86; --warn-grund: #3a2416; --gut: #7fd3a5; }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -80,6 +80,11 @@ h3 { margin: 0 0 .7rem; font-size: 1.2rem; }
 .los + p { margin: .1rem 0 .6rem; }
 #auto-zeit { margin-bottom: .8rem; }
 .weitere { margin-top: .4rem; }
+.puls { margin-left: .45rem; font-size: .9rem; font-weight: 600; }
+.puls.puenktlich { color: var(--gut); }
+.gut { color: var(--gut); font-weight: 600; }
+.puls.unklar { color: var(--leise); font-weight: 400; }
+button.link:disabled { opacity: .55; cursor: default; }
 .verbindung { border-top: 1px solid var(--linie); }
 .verbindung small { display: block; font-size: .9rem; font-weight: 400; color: var(--text); overflow-wrap: anywhere; }
 .verbindung .liste { margin: .3rem 0 .8rem 1rem; }
@@ -111,7 +116,7 @@ summary { cursor: pointer; color: var(--link); font-weight: 600; padding: .35rem
 .liste > li:first-child { border-top: 0; padding-top: 0; }
 .liste p { margin: .1rem 0 0; }
 .marke { display: inline-block; background: var(--blau); color: var(--auf-blau); border-radius: .3rem; padding: 0 .45rem; margin-right: .5rem; font-weight: 600; }
-.stau { color: var(--warn); font-weight: 600; }
+.stau { color: var(--rot); font-weight: 600; }
 .felder { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .75rem; margin: .8rem 0; align-items: end; }
 #sprit p { margin: 0 0 .5rem; }
 #sprit details { margin-bottom: .8rem; }
