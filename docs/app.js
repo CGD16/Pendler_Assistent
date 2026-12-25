@@ -1,7 +1,7 @@
 // Oberfläche. Gerechnet wird in worker.js.
-import { PREISDIENST } from './config.js?v=3a49e704';
-import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=3a49e704';
-import { verbindungen, puenktlich, ankunftStatus } from './oeffis.js?v=3a49e704';
+import { PREISDIENST } from './config.js?v=2852d3f3';
+import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=2852d3f3';
+import { verbindungen, puenktlich, ankunftStatus } from './oeffis.js?v=2852d3f3';
 const $ = id => document.getElementById(id);
 const zahl = (x, n = 1) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: n, minimumFractionDigits: n === 1 ? 0 : n });
 const dauer = min => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
@@ -204,7 +204,8 @@ function zeigeRast() {
   const mehr = zeilen.length > 6 ? el('details', {}, el('summary', {}, `${zeilen.length - 6} weitere`), el('ul', { class: 'liste' }, zeilen.slice(6))) : '';
   if (mehr && offen) mehr.open = true;
   $('rast').replaceChildren(...[el('ul', { class: 'liste' }, zeilen.slice(0, 6)), mehr,
-    !zeigen || !rast.liste.some(r => r.tanken.length) ? '' : !werte ? p('klein', 'Preise erscheinen hier, sobald sie unter „Günstig tanken“ geladen sind.')
+    ohneSprit() ? p('klein', wagen.antrieb === 'Elektro' ? 'Ohne Ladekosten, denn der Preis an derselben Säule hängt von deiner Ladekarte oder App ab.' : 'Ohne Preise, denn für Autogas liefert Tankerkönig keine.')
+      : !zeigen || !rast.liste.some(r => r.tanken.length) ? '' : !werte ? p('klein', 'Preise erscheinen hier, sobald sie unter „Günstig tanken“ geladen sind.')
       : p('klein', `Spritpreise Stand ${uhr(preise.stand)} Uhr, Sorte und Menge aus „Günstig tanken“.${geschaetzt ? ' Geschätzt heißt: Durchschnitt der Raststätten oder Autohöfe mit bekanntem Preis auf dieser Strecke.' : ''}`)].filter(Boolean));
 }
 $('liter').addEventListener('input', zeigeRast);
@@ -357,6 +358,7 @@ function nimmWagen(a) {
   }
   if (ohneSprit()) { $('preise').replaceChildren(); spritEbene?.remove(); }
   spritBereit(); zeigeCo2(); zeigeRast();
+  if (a && !ohneSprit() && !preise && !$('bestaetigen').disabled && $('sprit').checkValidity()) ladePreise(true);   // Wechsel vom Elektroauto
 }
 const merkeAuto = () => merke('auto', { sorte: $('sorte').value, verbrauch: +$('verbrauch').value, liter: +$('liter').value });
 $('verbrauch').addEventListener('input', () => { eigen = true; merke('eigen', true); merkeAuto(); zeigeCo2(); });
@@ -452,7 +454,7 @@ function zuruecksetzen() {
 }
 $('suche').addEventListener('submit', e => {
   e.preventDefault(); zuruecksetzen(); for (const zu of Object.values(schliesse)) zu();
-  worker = new Worker('worker.js?v=3a49e704', { type: 'module' });
+  worker = new Worker('worker.js?v=2852d3f3', { type: 'module' });
   worker.onmessage = ({ data }) => zeige[data.schritt](data.daten);
   worker.onerror = () => zeige.fehler({ bei: 'strecke', text: 'Die Berechnung konnte nicht gestartet werden. Bitte die Seite neu laden.' });
   worker.postMessage({ typ: 'strecke', start: $('start').value.trim(), ziel: $('ziel').value.trim(), startWahl: wahl.start, zielWahl: wahl.ziel, zeit: wunsch() });
@@ -501,7 +503,7 @@ function spritBereit() {
   const sicher = adressen?.start.sicher && adressen?.ziel.sicher;
   $('bestaetigen').disabled = !fertig || !sicher;
   for (const id of ['tankfelder', 'keybereich', 'bestaetigen']) $(id).hidden = ohneSprit();
-  if (ohneSprit()) return $('sprit-info').textContent = wagen.antrieb === 'Elektro' ? 'Dein Auto fährt elektrisch. Ladesäulen an der Autobahn stehen weiter unten.' : 'Für Autogas liefert Tankerkönig keine Preise.';
+  if (ohneSprit()) return $('sprit-info').textContent = wagen.antrieb === 'Elektro' ? 'Dein Auto fährt elektrisch, deshalb stehen hier keine Spritpreise. Ladekosten sind nicht eingerechnet: Sie hängen von Ladekarte oder App ab, und uns ist keine freie Quelle mit aktuellen Ladepreisen für ganz Deutschland bekannt. Ladesäulen an der Autobahn stehen weiter unten.' : 'Für Autogas liefert Tankerkönig keine Preise.';
   $('sprit-info').textContent = sicher === false ? 'Start oder Ziel wurde nicht genau gefunden. Bitte die Adresse oben korrigieren, dann lassen sich Preise laden.'
     : 'Die Preise laden automatisch, höchstens eine Anfrage alle 5 Minuten. Das schont den kostenlosen Dienst Tankerkönig.';
 }
