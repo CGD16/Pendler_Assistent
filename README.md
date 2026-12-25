@@ -16,7 +16,8 @@ Google Maps leitet dich *während* der Fahrt. Der Pendler-Assistent beantwortet 
 | Günstige Tankstellen bis 5 km neben der Route, Umweg eingerechnet | 🧪 eingebaut, Live-Abruf noch nicht erprobt |
 | Spritpreis-Logger für die Preishistorie | ✅ |
 | Tägliche Nachricht per Telegram | ⏳ geplant |
-| Bahn und Bus mit Verspätungen | ⏳ geplant |
+| CO₂ für die Strecke je Automodell (Webseite) | ✅ |
+| Bahn und Bus mit CO₂-Vergleich (Webseite) | ✅ |
 | Entscheidung Auto oder ÖPNV per Punktesystem (Wetter, Pünktlichkeit, Kosten, CO₂) | ⏳ geplant |
 | Webseite für beliebige Strecken | ✅ |
 | Kalender | ⏳ geplant |
@@ -25,7 +26,7 @@ Google Maps leitet dich *während* der Fahrt. Der Pendler-Assistent beantwortet 
 
 Die Seite in `docs/` läuft komplett im Browser, ohne n8n und ohne Server. Sie zeigt Karte, Verkehr, Wetter mit aufklappbarer Ortsliste, Raststätten und, nach Bestätigung der Strecke, Spritpreise.
 
-- **Keine Keys nötig** für Route, Verkehr, Wetter und Raststätten. Für Spritpreise trägt jeder Besucher seinen eigenen Tankerkönig-Key ein. Er bleibt in dessen Browser.
+- **Keine Keys nötig** für Route, Verkehr, Wetter und Raststätten. Spritpreise laufen über den Zwischendienst in `proxy/`, ein eigener Tankerkönig-Key ist freiwillig und bleibt im Browser.
 - **Adressvorschläge** beim Tippen, ab 3 Zeichen über Photon.
 - **Lokal ansehen:** `python3 -m http.server 8000 --directory docs`, dann <http://localhost:8000> öffnen.
 - **Veröffentlichen:** auf GitHub unter *Settings → Pages* die Quelle *Deploy from a branch*, Branch `main`, Ordner `/docs` wählen.
@@ -143,6 +144,12 @@ python3 scripts/autos_build.py
 - **Elektro:** Normverbrauch mal deutscher Strommix 2025, 344 g CO₂ je kWh laut Umweltbundesamt.
 - **Ältere oder fehlende Modelle:** eigener Verbrauch.
 
+### Bahn und Bus
+
+Verbindungen kommen von [Transitous](https://transitous.org), eine Anfrage pro Strecke. Der Dienst ist frei für nicht kommerzielle Open-Source-Projekte. Die [Nutzungsregeln](https://transitous.org/api/) verlangen unter anderem einen Link auf die Quellen und eine Kontaktmöglichkeit auf der Webseite, und ab 720 Anfragen am Tag eine Absprache.
+
+Der CO₂-Vergleich gilt je Person und enthält die Herstellung von Kraftstoff und Strom ([Umweltbundesamt, 2024](https://www.umweltbundesamt.de/themen/verkehr/emissionsdaten)): Fernzug 26, Fernbus 30, Straßen-, Stadt- und U-Bahn 42, Nahverkehrszug 44 und Linienbus 90 g je Personenkilometer.
+
 ### Spritpreise ohne eigenen Key
 
 Auf der Webseite brauchen Besucher einen eigenen Tankerkönig-Key, solange kein Zwischendienst eingerichtet ist. Der Dienst in `proxy/` ist ein Cloudflare Worker und hält den Key geheim. Nötig sind Node.js ab Version 22, ein kostenloses Cloudflare-Konto und `TANKERKOENIG_API_KEY` in `.env`:
@@ -174,6 +181,10 @@ scripts/             Prüfung, Abgleich mit n8n, Webseiten-Code erzeugen
 datacleaning/        Notebook zur Aufbereitung von EEA-Fahrzeugdaten
 docs/                Webseite für GitHub Pages
 ```
+
+## Lizenz
+
+Der eigene Code steht unter der [MIT-Lizenz](LICENSE). Leaflet in `docs/vendor/` und die Daten der genannten Quellen haben eigene Lizenzen.
 
 ## Datenschutz
 

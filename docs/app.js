@@ -1,6 +1,7 @@
 // Oberfläche. Gerechnet wird in worker.js.
 import { PREISDIENST } from './config.js';
-import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, alltag, fuerStrecke, mitVerbrauch } from './co2.js';
+import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, alltag, fuerStrecke, mitVerbrauch, gesamt } from './co2.js';
+import { verbindungen } from './oeffis.js';
 const $ = id => document.getElementById(id);
 const zahl = (x, n = 1) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: n, minimumFractionDigits: n === 1 ? 0 : n });
 const dauer = min => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
@@ -71,7 +72,7 @@ const zeige = {
     min = r.min; km = r.km;
     $('ergebnis').classList.remove('nur-karte'); fakten(); zeigeKarte(r.linie, r.km);
     pin(linie[0], 'S', `Start: ${adressen.start.label}`); pin(linie[linie.length - 1], 'Z', `Ziel: ${adressen.ziel.label}`);
-    spritBereit(); zeigeCo2();
+    spritBereit(); zeigeCo2(); ladeOeffis();
   },
   verkehr(v) {
     min = v.min; fakten(v.verzoegerung_min);
@@ -161,6 +162,7 @@ const zeige = {
 let wagen = null, eigen = lies('eigen', false);                       // eigen: Verbrauch selbst eingetragen, geht vor Modellwert
 const ohneSprit = () => !!wagen && !kraftstoff(wagen);
 function zeigeCo2() {
+  zeigeOeffis();
   if (!linie.length) return;
   const text = $('wagen').value.trim(), l100 = +$('verbrauch').value, sorte = $('sorte').value;
   const kg = x => `${zahl(x)} kg`, gross = x => p('co2-zahl', `${kg(x)} CO₂`);
@@ -183,6 +185,48 @@ function zeigeCo2() {
       : text ? `„${text}“ ist nicht ausgewählt. Bitte oben einen Vorschlag anklicken. Die Liste enthält Neuwagen aus ${jahrgaenge()}. Fehlt dein Auto, trägst du den Verbrauch ein. `
       : 'Für dein Auto wählst du oben das Modell oder trägst den Verbrauch ein. ', aendern));
 }
+// ---------- Bahn und Bus, mit Vergleich zum Auto ----------
+let oeffis = null, oeffiAbbruch;                                      // null: lädt noch, 'fehler' oder Liste
+$('personen').value = lies('personen', 1);
+$('personen').addEventListener('input', () => { if ($('personen').checkValidity()) { merke('personen', +$('personen').value); zeigeOeffis(); } });
+async function ladeOeffis() {
+  oeffiAbbruch?.abort(); oeffis = null; zeigeOeffis();
+  const dieser = oeffiAbbruch = new AbortController();
+  let ergebnis;
+  try { ergebnis = await verbindungen(linie[0], linie[linie.length - 1], dieser.signal); } catch { ergebnis = 'fehler'; }
+  if (!dieser.signal.aborted) { oeffis = ergebnis; zeigeOeffis(); }
+}
+function zeigeOeffis() {
+  if (!linie.length) return;
+  $('vergleich').replaceChildren();
+  if (!Array.isArray(oeffis)) return $('oeffis').replaceChildren(p('leer', oeffis ? 'Verbindungen sind gerade nicht abrufbar.' : 'Verbindungen werden geladen …'));
+  if (!oeffis.length) return $('oeffis').replaceChildren(p('leer', 'Keine Verbindung mit höchstens 30 Minuten Fußweg zur Haltestelle gefunden.'));
+  const heute = new Date().toDateString(), uhr = d => d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const tag = d => d.toDateString() === heute ? '' : `${d.toLocaleDateString('de-DE', { weekday: 'short' })} `;
+  const offen = [...$('oeffis').querySelectorAll('details')].map(d => d.open);
+  $('oeffis').replaceChildren(...oeffis.map((v, i) => {
+    const d = el('details', { class: 'verbindung' }, el('summary', {}, el('span', { class: 'zeit' }, `${tag(v.ab)}${uhr(v.ab)} – ${uhr(v.an)}`), el('small', {}, [dauer(v.min), v.umstiege ? `${v.umstiege}× umsteigen` : 'ohne Umstieg', v.kg == null ? 'CO₂ unbekannt' : `${zahl(v.kg)} kg CO₂`].join(' · ')),
+      el('small', {}, v.linien.map(t => `${t.icon} ${t.name}${t.spaet > 0 ? ` (+${t.spaet} min)` : ''}`).join(' → '))),
+      el('ul', { class: 'liste' }, v.teile.filter(t => !t.zuFuss || t.min > 0).map(t => el('li', {}, el('span', { class: 'zeit' }, uhr(t.ab)), ` ${t.icon} `, t.zuFuss ? `${t.min} min zu Fuß` : el('strong', {}, t.name),
+        t.zuFuss ? '' : p('', `${t.von} → ${t.nach}, an ${uhr(t.an)}`)))));
+    d.open = !!offen[i];
+    return d;
+  }));
+  // Vergleich mit der schnellsten Verbindung, für die CO2 bekannt ist
+  const auto = autoGesamt(), v = oeffis.filter(x => x.kg != null).sort((a, b) => a.min - b.min)[0], n = Math.max(1, +$('personen').value || 1);
+  if (!v || auto == null) return;
+  const jeKopf = auto / n, weniger = jeKopf - v.kg, max = Math.max(jeKopf, v.kg);
+  const balken = (name, kg, klasse) => el('div', { class: `balken ${klasse}` }, el('span', {}, name), el('strong', {}, `${zahl(kg)} kg`), el('i', { style: `width:${Math.max(1, kg / max * 100)}%` }));
+  $('vergleich').replaceChildren(balken(n > 1 ? `Auto, je Person bei ${n}` : 'Auto, allein', jeKopf, 'auto'), balken('Bahn und Bus', v.kg, 'oeffi'),
+    p(weniger > 0 ? 'ruhig' : 'leer', weniger > 0 ? `Mit Bahn und Bus sparst du ${zahl(weniger)} kg CO₂, das sind ${Math.round(weniger / jeKopf * 100)} % weniger.` : 'Mit dem Auto entsteht hier je Person nicht mehr CO₂ als mit Bahn und Bus.'));
+}
+// Auto mit Herstellung von Kraftstoff oder Strom, sonst wäre der Vergleich mit der Bahn nicht fair
+function autoGesamt() {
+  if (wagen && !(eigen && !ohneSprit())) return gesamt(fuerStrecke(wagen, km), kraftstoff(wagen) === 'Diesel');
+  const c = mitVerbrauch($('sorte').value, +$('verbrauch').value, km);
+  return c && gesamt(c, $('sorte').value === 'Diesel');
+}
+
 function nimmWagen(a) {
   wagen = a; merke('wagen', a?.id ?? null);
   if (a) {
@@ -280,7 +324,7 @@ ladeAutos().then(() => {
 // ---------- Strecke prüfen ----------
 let worker, fertig = false, spritEbene;
 function zuruecksetzen() {
-  worker?.terminate(); worker = null; fertig = false; spritEbene?.remove(); spritEbene = null;
+  oeffiAbbruch?.abort(); worker?.terminate(); worker = null; fertig = false; spritEbene?.remove(); spritEbene = null;
   for (const id of ['status', 'fehler']) $(id).hidden = true;
   $('ergebnis').classList.add('nur-karte'); ebene?.remove(); ebene = null; linie = []; ausrichten();
   $('preise').replaceChildren();

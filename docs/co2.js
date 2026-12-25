@@ -2,6 +2,10 @@
 const STROMMIX = 0.344;                                  // kg CO2 je kWh, deutscher Strommix 2025, Umweltbundesamt
 // Abstand zwischen Alltag und Normwert WLTP laut EU-Kommission, COM(2024) 122
 const ALLTAG = { Benzin: 1.237, Diesel: 1.181 }, PLUGIN = { g: 100, l: 4 };
+// Herstellung des Kraftstoffs, Umweltbundesamt TEXTE 171/2026: Benzin 23,2 und Diesel 23,4 g CO2e je MJ zu 73,3 und 73,4 g aus dem Auspuff
+const HERSTELLUNG = { Benzin: 1.316, Diesel: 1.319 };
+// Strom mit Vorkette: Elektro-Pkw 70 g/Pkm bei 1,4 Personen und 230 Wh/km (beides Umweltbundesamt 2024)
+const STROM_GESAMT = 0.426;
 let daten = null;
 
 const schoen = s => s.replace(/\p{L}{4,}/gu, w => w[0] + w.slice(1).toLowerCase());
@@ -46,6 +50,8 @@ export function fuerStrecke(a, km) {
   return { art: real ? 'alltag' : 'norm', norm_name: a.nefz ? 'NEFZ' : 'WLTP', plugin: a.antrieb.startsWith('Plug-in'), kg: real ? real.g * km / 1000 : norm, g: real?.g ?? a.g, liter: (real?.l ?? a.liter) * km / 100,
     norm, von: a.gVon * km / 1000, bis: a.gBis * km / 1000, mehr: real && (real.g / a.g - 1) * 100 };
 }
+// Mit Herstellung von Kraftstoff oder Strom, vergleichbar mit den Werten für Bahn und Bus (Autogas näherungsweise wie Benzin)
+export const gesamt = ({ kg, kwh }, diesel) => kwh ? kwh * STROM_GESAMT : kg * HERSTELLUNG[diesel ? 'Diesel' : 'Benzin'];
 // Eigener Verbrauch, zum Beispiel für ältere Autos
 export function mitVerbrauch(sorte, l100, km) {
   if (!daten || !(l100 > 0)) return null;

@@ -68,6 +68,15 @@ h3 { margin: 0 0 .7rem; font-size: 1.2rem; }
 #co2 p { margin: .3rem 0 0; }
 .co2-zahl { font-size: 2rem; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
 
+/* Bahn und Bus */
+.balken { display: grid; grid-template-columns: 1fr auto; gap: .1rem .75rem; margin: .4rem 0; }
+.balken i { grid-column: 1 / -1; height: .6rem; border-radius: .3rem; background: var(--warn); }
+.balken.oeffi i { background: var(--gut); }
+.personen { grid-template-columns: auto 5rem; align-items: center; justify-content: start; gap: .75rem; margin: .8rem 0; }
+.verbindung { border-top: 1px solid var(--linie); }
+.verbindung small { display: block; font-size: .9rem; font-weight: 400; color: var(--text); overflow-wrap: anywhere; }
+.verbindung .liste { margin: .3rem 0 .8rem 1rem; }
+
 /* Fahrplan: Start, aufklappbare Orte, Ziel */
 .halt, .ort { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr) auto; gap: .75rem; align-items: baseline; }
 .zeit { font-variant-numeric: tabular-nums; }
