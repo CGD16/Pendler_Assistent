@@ -316,12 +316,12 @@ for (const e of elements || []) {
     const u = e.type === 'node' ? [xy(e.lon, e.lat)]
       : e.type === 'way' ? punkteAus(e.geometry)
       : (e.members || []).filter(m => m.role !== 'inner').flatMap(m => punkteAus(m.geometry));
-    if (u.length) liste.push({ name: t.name || 'Raststätte', autohof: /autohof|rastpark/i.test(t.name || ''), u, tanken: [], laden: [] });
+    if (u.length) liste.push({ name: t.name || 'Raststätte', autohof: /autohof|rastpark/i.test(t.name || ''), u, tanken: [], laden: [], zapf: [] });
   } else if (t.highway === 'motorway') {
     fahrbahnen.push(punkteAus(e.geometry));
   } else if (t.amenity) {
     const lon = e.lon ?? e.center?.lon, lat = e.lat ?? e.center?.lat;
-    if (lon != null) versorgung.push({ t, p: xy(lon, lat) });
+    if (lon != null) versorgung.push({ t, p: xy(lon, lat), pos: [lat, lon] });
   }
 }
 
@@ -338,11 +338,13 @@ for (const a of liste) {
 // ---------- Tankstellen und Ladesäulen der nächsten Anlage zuordnen ----------
 // LNG und Wasserstoff nützen einem normalen Pkw nichts
 const nurSonderkraftstoff = t => /\b(LNG|H2|Wasserstoff)\b/i.test(t.name || '') || /^H2/i.test(t.brand || '');
-for (const { t, p } of versorgung) {
+const zapfAndere = [];                                       // Tankstellen anderer Anlagen, z. B. der Gegenseite
+for (const { t, p, pos } of versorgung) {
   if (['private', 'no'].includes(t.access)) continue;
   const strom = t.amenity === 'charging_station';
   if (!strom && nurSonderkraftstoff(t)) continue;
   const ziel = liste.map(a => ({ a, m: zumUmriss(p, a.u) })).filter(x => x.m <= RAND).sort((x, y) => x.m - y.m)[0];
+  if (!strom) (ziel?.a.erreichbar ? ziel.a.zapf : zapfAndere).push(pos);
   if (ziel) ziel.a[strom ? 'laden' : 'tanken'].push(t.brand || (strom ? null : t.name) || t.operator || null);
 }
 
@@ -358,7 +360,7 @@ function anbieter(namen, ersatz) {
 }
 
 // ---------- Ergebnis: nur erreichbare Anlagen mit Angebot, jede einmal ----------
-const gesehen = new Set();
+const gesehen = new Map();
 const orte = (basis.abschnitte || []).flatMap(a => a.orte || []).filter(o => o.km != null);
 const beiOrt = km => { const o = orte.reduce((a, b) => !a || Math.abs(b.km - km) < Math.abs(a.km - km) ? b : a, null); return o && Math.abs(o.km - km) <= 10 ? ` bei ${o.name}` : ''; };
 const raststaetten = liste
@@ -366,11 +368,12 @@ const raststaetten = liste
   .sort((a, b) => a.d - b.d)
   .map(a => ({
     name: a.name === 'Raststätte' ? a.name + beiOrt(a.d * skala / 1000) : a.name, km: Math.round(a.d * skala / 100) / 10, autohof: a.autohof,
-    tanken: anbieter(a.tanken, 'Tankstelle'), laden: anbieter(a.laden, 'Ladesäule')
+    tanken: anbieter(a.tanken, 'Tankstelle'), laden: anbieter(a.laden, 'Ladesäule'), zapf: a.zapf
   }))
   .filter(a => {
     const key = a.name === 'Raststätte' ? `${a.name}|${a.km}` : a.name.toLowerCase();
-    return !gesehen.has(key) && gesehen.add(key);
+    if (gesehen.has(key)) { gesehen.get(key).zapf.push(...a.zapf); return false; }
+    return gesehen.set(key, a);
   });
 
 const zeilen = raststaetten.map(a => `• km ${a.km} ${a.name}: ` + [
@@ -380,7 +383,7 @@ const text = fehler ? 'ℹ️ Tank- und Lademöglichkeiten aktuell nicht abrufba
   : zeilen.length ? '🅿️ Tanken & Laden unterwegs\n' + zeilen.join('\n')
   : '🅿️ Keine Raststätte mit Tankstelle oder Ladesäule auf der Route';
 
-return [{ json: { ...basis, raststaetten, raststaettenFehler: fehler, text: text + '\n\n' + basis.text } }];
+return [{ json: { ...basis, raststaetten, raststaettenFehler: fehler, zapfAndere, text: text + '\n\n' + basis.text } }];
 
 },
 

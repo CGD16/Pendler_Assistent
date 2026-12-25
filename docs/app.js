@@ -1,7 +1,7 @@
 // Oberfläche. Gerechnet wird in worker.js.
-import { PREISDIENST } from './config.js?v=a4ede0f6';
-import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, alltag, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=a4ede0f6';
-import { verbindungen, puenktlich, ankunftStatus } from './oeffis.js?v=a4ede0f6';
+import { PREISDIENST } from './config.js?v=14917254';
+import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=14917254';
+import { verbindungen, puenktlich, ankunftStatus } from './oeffis.js?v=14917254';
 const $ = id => document.getElementById(id);
 const zahl = (x, n = 1) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: n, minimumFractionDigits: n === 1 ? 0 : n });
 const dauer = min => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
@@ -124,16 +124,10 @@ const zeige = {
     orte.querySelector('.zuklappen').addEventListener('click', () => { orte.open = false; orte.firstChild.focus(); });
     if (offen) orte.open = true;
   },
-  raststaetten({ liste, fehler }) {
-    if (fehler) return $('rast').replaceChildren(p('leer', 'Raststätten sind gerade nicht abrufbar.'));
-    if (!liste.length) return $('rast').replaceChildren(p('leer', 'Keine Raststätte mit Tankstelle oder Ladesäule auf der Strecke.'));
-    const zeilen = liste.map(r => {
-      pin(linie[index(r.km)], r.tanken.length ? '⛽' : '🔌', r.name);
-      return el('li', {}, el('strong', {}, r.name), ` · km ${zahl(r.km)}`,
-        p('', [r.tanken.length && `⛽ ${r.tanken.join(', ')}`, r.laden.length && `🔌 ${r.laden.join(', ')}`].filter(Boolean).join('  ·  ')));
-    });
-    $('rast').replaceChildren(...[el('ul', { class: 'liste' }, zeilen.slice(0, 6)),
-      zeilen.length > 6 ? el('details', {}, el('summary', {}, `${zeilen.length - 6} weitere`), el('ul', { class: 'liste' }, zeilen.slice(6))) : ''].filter(Boolean));
+  raststaetten(r) {
+    rast = r;
+    if (!r.fehler) for (const x of r.liste) pin(linie[index(x.km)], x.tanken.length ? '⛽' : '🔌', x.name);
+    zeigeRast();
   },
   bereit() { fertig = true; spritBereit(); },
   fertig() { $('status').hidden = true; },
@@ -143,6 +137,8 @@ const zeige = {
       bereiche = [{ ...bereich, zeit: Date.now() - (bereich.alter_s || 0) * 1000 }, ...bereiche.filter(b => Date.now() - b.zeit < 18e5)].slice(0, 6); merke('bereiche', bereiche);
     }
     spritBereit();
+    if (s.bestaetigt && s.tankstellen.length) preise = { tankstellen: s.tankstellen, geprueft: s.geprueft, stand: Date.now() - Math.max(...s.tankstellen.map(t => t.alter_s)) * 1000 };
+    zeigeRast();
     if (!s.bestaetigt) return $('preise').replaceChildren(p('leer', s.hinweis));
     const sorte = s.sorte.toLowerCase(), uhr = sek => new Date(Date.now() + sek * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
     spritEbene?.remove(); spritEbene = L.layerGroup().addTo(karte);
@@ -167,6 +163,50 @@ const zeige = {
     $('fehler').textContent = text; $('fehler').hidden = false;
   }
 };
+
+// ---------- Raststätten mit Preis für Sorte und Tankmenge aus "Günstig tanken", ohne eigene Anfrage ----------
+let rast = null, preise = null;
+const eur = (x, n) => `${zahl(x, n)} €`;
+// Preis je Raststätte: jede Tankstelle gehört zur nächsten Zapfanlage, so bleibt die Gegenseite außen vor
+function rastPreise(sorte) {
+  const alle = [...rast.liste.flatMap(r => r.zapf.map(pos => ({ r, pos }))), ...rast.andere.map(pos => ({ r: null, pos }))], gefunden = new Map();
+  for (const t of preise.tankstellen) {
+    let naechste = null, m = 250;                                     // m, höchstens so weit auseinander
+    for (const z of alle) { const d = L.latLng(z.pos).distanceTo([t.lat, t.lng]); if (d < m) { m = d; naechste = z.r; } }
+    if (naechste) gefunden.set(naechste, [...(gefunden.get(naechste) || []), t]);
+  }
+  return new Map(rast.liste.map(r => {
+    const ts = gefunden.get(r) || [], offen = ts.filter(t => t.offen && t[sorte]);
+    return [r, offen.length ? { preis: Math.min(...offen.map(t => t[sorte])) } : { zu: ts.length > 0 && ts.every(t => !t.offen) }];
+  }));
+}
+function zeigeRast() {
+  if (!rast || !linie.length) return;
+  if (rast.fehler) return $('rast').replaceChildren(p('leer', 'Raststätten sind gerade nicht abrufbar.'));
+  if (!rast.liste.length) return $('rast').replaceChildren(p('leer', 'Keine Raststätte mit Tankstelle oder Ladesäule auf der Strecke.'));
+  const offen = $('rast').querySelector('details')?.open, sorte = $('sorte').value, liter = +$('liter').value;
+  const zeigen = !ohneSprit() && liter > 0, werte = zeigen && preise ? rastPreise(sorte.toLowerCase()) : null;
+  // Ohne geladenen Preis: Durchschnitt der Raststätten bzw. Autohöfe, deren Preis bekannt ist
+  const schnitt = autohof => { const x = [...werte].filter(([r, w]) => w.preis && r.autohof === autohof).map(([, w]) => w.preis); return x.length ? x.reduce((a, b) => a + b) / x.length : null; };
+  let geschaetzt = false;
+  const kosten = r => {
+    if (!werte || !r.tanken.length) return '';
+    const w = werte.get(r);
+    if (w.preis) return p('', el('strong', {}, eur(w.preis * liter, 2)), ` für ${zahl(liter)} l ${sorte} · ${eur(w.preis, 3)} je Liter`);
+    if (w.zu) return p('leer', 'Tankstelle ist gerade geschlossen gemeldet.');
+    const s = schnitt(r.autohof);
+    if (s) { geschaetzt = true; return p('leer', `ca. ${eur(s * liter, 2)} für ${zahl(liter)} l ${sorte} · geschätzt`); }
+    return p('leer', preise.geprueft.some(g => r.km >= g.von && r.km <= g.bis) ? `Kein Preis für ${sorte} gemeldet.` : 'Preis noch nicht geladen.');
+  };
+  const zeilen = rast.liste.map(r => el('li', {}, el('strong', {}, r.name), ` · km ${zahl(r.km)}`,
+    p('', [r.tanken.length && `⛽ ${r.tanken.join(', ')}`, r.laden.length && `🔌 ${r.laden.join(', ')}`].filter(Boolean).join('  ·  ')), kosten(r)));
+  const mehr = zeilen.length > 6 ? el('details', {}, el('summary', {}, `${zeilen.length - 6} weitere`), el('ul', { class: 'liste' }, zeilen.slice(6))) : '';
+  if (mehr && offen) mehr.open = true;
+  $('rast').replaceChildren(...[el('ul', { class: 'liste' }, zeilen.slice(0, 6)), mehr,
+    !zeigen || !rast.liste.some(r => r.tanken.length) ? '' : !werte ? p('klein', 'Preise erscheinen hier, sobald du sie unter „Günstig tanken“ geladen hast.')
+      : p('klein', `Spritpreise Stand ${uhr(preise.stand)} Uhr, Sorte und Menge aus „Günstig tanken“.${geschaetzt ? ' Geschätzt heißt: Durchschnitt der Raststätten oder Autohöfe mit bekanntem Preis auf dieser Strecke.' : ''}`)].filter(Boolean));
+}
+$('liter').addEventListener('input', zeigeRast);
 
 // ---------- Verkehrslage fürs Auto: rot bei Verzögerung, grün bei freier Fahrt, grau ohne Daten ----------
 function autoStatus() {
@@ -208,7 +248,7 @@ function zeigeCo2() {
       !modell ? p('klein', wagen ? `Gerechnet mit deinem Verbrauch statt dem Modellwert für ${wagen.text}.` : 'Gerechnet mit dem Verbrauch unter „Günstig tanken“.')
         : wagen.nefz ? p('ereignis', `Gerechnet mit der alten Messnorm NEFZ. Sie liegt meist deutlich unter dem Alltag${c.plugin ? ', bei Plug-in-Hybriden ganz besonders' : ''}. Genauer wird es mit deinem echten Verbrauch.`)
         : c.plugin ? p('ereignis', `Der Normwert von ${kg(c.norm)} aus dem Auspuff gilt nur, wenn du sehr oft lädst. Laut EU-Kommission stoßen Plug-in-Hybride im Alltag im Schnitt 100 g/km mehr aus. Der Ladestrom ist nicht mitgerechnet.`)
-        : p('klein', `Nach Norm (WLTP) wären es ${kg(c.norm)} aus dem Auspuff${c.von !== c.bis ? `, je nach Motor ${kg(c.von)} bis ${kg(c.bis)}` : ''}.${c.mehr ? ` Laut EU-Kommission sind es im Alltag im Schnitt ${zahl(c.mehr)} % mehr, das ist eingerechnet.` : ''}`),
+        : p('klein', `Verbrauch laut Tabelle: ${zahl(wagen.liter)} l/100 km. Nach Norm (WLTP) wären es ${kg(c.norm)} aus dem Auspuff${c.von !== c.bis ? `, je nach Motor ${kg(c.von)} bis ${kg(c.bis)}` : ''}.${c.mehr ? ` Laut EU-Kommission sind es im Alltag im Schnitt ${zahl(c.mehr)} % mehr, das ist eingerechnet.` : ''}`),
       p('klein', 'Du kennst deinen echten Verbrauch? ', aendern)];
   $('co2-einzelheiten').replaceChildren(...zeilen, v ? p('', `Öffis: ${v.linien.map(t => t.name).join(' → ')}, siehe „Mit Bahn und Bus“.`) : '',
     p('klein', 'Alle Werte gelten für eine Person und eine Fahrt. Bei den Öffis sind es Durchschnittswerte für Deutschland, Strom und Kraftstoff samt Herstellung.'));
@@ -289,23 +329,24 @@ function neueZeit() {
   }, 900);
 }
 
+// Verbrauch aus der Fahrzeugtabelle. Ein selbst eingetragener Wert geht vor.
+function tabellenwert(a) { if (kraftstoff(a)) $('verbrauch').value = Math.max(1, a.liter).toFixed(1); }
 function nimmWagen(a) {
   wagen = a; merke('wagen', a?.id ?? null);
   if (a) {
     eigen = false; merke('eigen', false);
     const k = kraftstoff(a);
     if (k === 'Diesel') $('sorte').value = 'Diesel'; else if (k && $('sorte').value === 'Diesel') $('sorte').value = 'E10';
-    if (k) $('verbrauch').value = Math.max(1, (alltag(a) ?? { l: a.liter }).l).toFixed(1);
-    merkeAuto();
+    tabellenwert(a); merkeAuto();
   }
   if (ohneSprit()) { $('preise').replaceChildren(); spritEbene?.remove(); }
-  spritBereit(); zeigeCo2();
+  spritBereit(); zeigeCo2(); zeigeRast();
 }
 const merkeAuto = () => merke('auto', { sorte: $('sorte').value, verbrauch: +$('verbrauch').value, liter: +$('liter').value });
 $('verbrauch').addEventListener('input', () => { eigen = true; merke('eigen', true); merkeAuto(); zeigeCo2(); });
 $('sorte').addEventListener('change', () => {
   if (wagen && (kraftstoff(wagen) === 'Diesel') !== ($('sorte').value === 'Diesel')) { eigen = true; merke('eigen', true); }
-  merkeAuto(); zeigeCo2();
+  merkeAuto(); zeigeCo2(); zeigeRast();
 });
 
 // ---------- Vorschläge beim Tippen: Adressen (Photon) und Autos (eigene Liste) ----------
@@ -377,7 +418,7 @@ autovervollstaendigung('wagen', async text => sucheAutos(text), { ab: 2, pause: 
 $('wagen').addEventListener('input', () => { if (wagen) nimmWagen(null); else zeigeCo2(); });
 ladeAutos().then(() => {
   const a = autoMitId(lies('wagen', null));
-  if (a && !$('wagen').value) { wagen = a; $('wagen').value = a.text; spritBereit(); }
+  if (a && !$('wagen').value) { wagen = a; $('wagen').value = a.text; if (!eigen) { tabellenwert(a); merkeAuto(); } spritBereit(); zeigeRast(); }
   $('auto-jahre').textContent = jahrgaenge();
   if (jahrgaenge().includes('bis')) $('wagen').placeholder = 'Modell und Baujahr, z. B. VW Golf 2015';
   zeigeCo2();
@@ -388,14 +429,14 @@ let worker, fertig = false, spritEbene;
 function zuruecksetzen() {
   oeffiAbbruch?.abort(); worker?.terminate(); worker = null; fertig = false; spritEbene?.remove(); spritEbene = null;
   for (const id of ['status', 'fehler']) $(id).hidden = true;
-  lage = null; verkehrUhr = ''; clearTimeout(verkehrPause); verkehrEbene?.remove(); verkehrEbene = null; $('verkehr-neu').hidden = true;
+  rast = preise = null; lage = null; verkehrUhr = ''; clearTimeout(verkehrPause); verkehrEbene?.remove(); verkehrEbene = null; $('verkehr-neu').hidden = true;
   $('ergebnis').classList.add('nur-karte'); ebene?.remove(); ebene = null; linie = []; ausrichten();
   $('preise').replaceChildren(); $('auto-zeit').replaceChildren(); $('verkehr-hinweis').hidden = true;
   for (const id of ['fahrt', 'verkehr', 'rast']) $(id).replaceChildren(p('leer', 'Wird geladen …'));
 }
 $('suche').addEventListener('submit', e => {
   e.preventDefault(); zuruecksetzen(); for (const zu of Object.values(schliesse)) zu();
-  worker = new Worker('worker.js?v=a4ede0f6', { type: 'module' });
+  worker = new Worker('worker.js?v=14917254', { type: 'module' });
   worker.onmessage = ({ data }) => zeige[data.schritt](data.daten);
   worker.onerror = () => zeige.fehler({ bei: 'strecke', text: 'Die Berechnung konnte nicht gestartet werden. Bitte die Seite neu laden.' });
   worker.postMessage({ typ: 'strecke', start: $('start').value.trim(), ziel: $('ziel').value.trim(), startWahl: wahl.start, zielWahl: wahl.ziel, zeit: wunsch() });

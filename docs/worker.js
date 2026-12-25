@@ -1,5 +1,5 @@
 // Rechnet im Hintergrund, damit die Seite bedienbar bleibt. Nutzt denselben Code wie die n8n-Nodes.
-import { nodes } from './nodes.js?v=a4ede0f6';
+import { nodes } from './nodes.js?v=14917254';
 
 const out = {};
 const melde = (schritt, daten) => postMessage({ schritt, daten });
@@ -117,7 +117,7 @@ async function strecke({ start, ziel, startWahl, zielWahl }) {
 
   melde('status', 'Verkehr und Wetter werden geladen …');
   const orte = node('Code in JavaScript1', out['HTTP Request_Coordinaten']);
-  const rast = node('Raststätten', out.basis).then(r => melde('raststaetten', { liste: r[0].json.raststaetten, fehler: r[0].json.raststaettenFehler }));
+  const rast = node('Raststätten', out.basis).then(r => melde('raststaetten', { liste: r[0].json.raststaetten, fehler: r[0].json.raststaettenFehler, andere: r[0].json.zapfAndere }));
   const verkehr = await node('Verkehrsmeldungen', out.basis);
   melde('verkehr', verkehr[0].json.verkehr);
   await wetter(verkehr, 'laden');

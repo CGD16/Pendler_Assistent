@@ -13,7 +13,7 @@ Google Maps leitet dich *während* der Fahrt. Der Pendler-Assistent beantwortet 
 | Sperrungen, Staus und Baustellen auf Autobahnen, nur in Fahrtrichtung | ✅ |
 | Hochrechnung bei wachsendem Stau (höchstens das Doppelte der gemeldeten Zeit) | ✅ |
 | Wetter an Start und Ziel, Warnungen unterwegs zur jeweiligen Durchfahrtszeit | ✅ |
-| Raststätten und Autohöfe mit Tankstelle oder Ladesäule | ✅ |
+| Raststätten und Autohöfe mit Tankstelle oder Ladesäule, auf der Webseite mit Preis für die Tankmenge | ✅ |
 | Günstige Tankstellen bis 5 km neben der Route, Umweg eingerechnet | 🧪 eingebaut, Live-Abruf noch nicht erprobt |
 | Spritpreis-Logger für die Preishistorie | ✅ |
 | Tägliche Nachricht per Telegram | ⏳ geplant |
