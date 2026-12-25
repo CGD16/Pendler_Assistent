@@ -1,7 +1,7 @@
 // Oberfläche. Gerechnet wird in worker.js.
-import { PREISDIENST } from './config.js?v=5f94a974';
-import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=5f94a974';
-import { verbindungen, puenktlich, ankunftStatus } from './oeffis.js?v=5f94a974';
+import { PREISDIENST } from './config.js?v=d857feb2';
+import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=d857feb2';
+import { verbindungen, puenktlich, ankunftStatus } from './oeffis.js?v=d857feb2';
 const $ = id => document.getElementById(id);
 const zahl = (x, n = 1) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: n, minimumFractionDigits: n === 1 ? 0 : n });
 const dauer = min => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
@@ -451,7 +451,7 @@ function zuruecksetzen() {
 }
 $('suche').addEventListener('submit', e => {
   e.preventDefault(); zuruecksetzen(); for (const zu of Object.values(schliesse)) zu();
-  worker = new Worker('worker.js?v=5f94a974', { type: 'module' });
+  worker = new Worker('worker.js?v=d857feb2', { type: 'module' });
   worker.onmessage = ({ data }) => zeige[data.schritt](data.daten);
   worker.onerror = () => zeige.fehler({ bei: 'strecke', text: 'Die Berechnung konnte nicht gestartet werden. Bitte die Seite neu laden.' });
   worker.postMessage({ typ: 'strecke', start: $('start').value.trim(), ziel: $('ziel').value.trim(), startWahl: wahl.start, zielWahl: wahl.ziel, zeit: wunsch() });
