@@ -18,7 +18,19 @@ Google Maps leitet dich *während* der Fahrt. Der Pendler-Assistent beantwortet 
 | Tägliche Nachricht per Telegram | ⏳ geplant |
 | Bahn und Bus mit Verspätungen | ⏳ geplant |
 | Entscheidung Auto oder ÖPNV per Punktesystem (Wetter, Pünktlichkeit, Kosten, CO₂) | ⏳ geplant |
-| Kalender, Weboberfläche | ⏳ geplant |
+| Webseite für beliebige Strecken | ✅ |
+| Kalender | ⏳ geplant |
+
+## Webseite
+
+Die Seite in `docs/` läuft komplett im Browser, ohne n8n und ohne Server. Sie zeigt Karte, Verkehr, Wetter mit aufklappbarer Ortsliste, Raststätten und, nach Bestätigung der Strecke, Spritpreise.
+
+- **Keine Keys nötig** für Route, Verkehr, Wetter und Raststätten. Für Spritpreise trägt jeder Besucher seinen eigenen Tankerkönig-Key ein. Er bleibt in dessen Browser.
+- **Lokal ansehen:** `python3 -m http.server 8000 --directory docs`, dann <http://localhost:8000> öffnen.
+- **Veröffentlichen:** auf GitHub unter *Settings → Pages* die Quelle *Deploy from a branch*, Branch `main`, Ordner `/docs` wählen.
+- **Gleicher Code wie n8n:** Nach Änderungen am Routen-Workflow `./scripts/web_build.sh` ausführen, das erzeugt `docs/nodes.js` neu.
+
+Adresssuche und Route kommen hier von [Photon](https://photon.komoot.io) und [OSRM](https://project-osrm.org) statt von OpenRouteService. Fahrzeiten können deshalb leicht vom n8n-Workflow abweichen. Beides sind freie Demo-Dienste ohne Verfügbarkeitsgarantie.
 
 ## Beispielausgabe
 
@@ -135,9 +147,9 @@ docker-compose.yml   n8n und PostgreSQL
 .env.example         Vorlage für die Konfiguration
 workflows/           n8n-Workflows als JSON
 sql/                 Datenbankschema
-scripts/             Prüfung und Abgleich mit n8n
+scripts/             Prüfung, Abgleich mit n8n, Webseiten-Code erzeugen
 datacleaning/        Notebook zur Aufbereitung von EEA-Fahrzeugdaten
-docs/                Notizen zur Strecke
+docs/                Webseite für GitHub Pages
 ```
 
 ## Datenschutz
