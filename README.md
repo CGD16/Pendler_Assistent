@@ -26,6 +26,7 @@ Google Maps leitet dich *während* der Fahrt. Der Pendler-Assistent beantwortet 
 Die Seite in `docs/` läuft komplett im Browser, ohne n8n und ohne Server. Sie zeigt Karte, Verkehr, Wetter mit aufklappbarer Ortsliste, Raststätten und, nach Bestätigung der Strecke, Spritpreise.
 
 - **Keine Keys nötig** für Route, Verkehr, Wetter und Raststätten. Für Spritpreise trägt jeder Besucher seinen eigenen Tankerkönig-Key ein. Er bleibt in dessen Browser.
+- **Adressvorschläge** beim Tippen, ab 3 Zeichen über Photon.
 - **Lokal ansehen:** `python3 -m http.server 8000 --directory docs`, dann <http://localhost:8000> öffnen.
 - **Veröffentlichen:** auf GitHub unter *Settings → Pages* die Quelle *Deploy from a branch*, Branch `main`, Ordner `/docs` wählen.
 - **Gleicher Code wie n8n:** Nach Änderungen am Routen-Workflow `./scripts/web_build.sh` ausführen, das erzeugt `docs/nodes.js` neu.

@@ -46,6 +46,7 @@ function pin(pos, zeichen, titel) {
 }
 
 // ---------- Anzeigen ----------
+const orteTitel = (n, offen) => offen ? 'Orte zuklappen' : n === 1 ? '1 Ort an der Strecke' : `${n} Orte an der Strecke`;
 let adressen, min, km;
 function fakten(verzug = 0) {
   $('fakten').replaceChildren(el('strong', {}, dauer(min)),
@@ -94,12 +95,17 @@ const zeige = {
     $('fahrt').replaceChildren(halt(w.start), el('div', { class: 'unterwegs' },
       ereignisse.length ? ereignisse.map(e => p('ereignis', `${e.text}: ${e.von === e.bis ? `bei ${e.von}` : `${e.von} bis ${e.bis}`} (${zeit(e)})`))
         : p('ruhig', 'Unterwegs kein außergewöhnliches Wetter.'),
-      w.orte.length ? el('details', { id: 'orte' }, el('summary', {}, w.orte.length === 1 ? '1 Ort an der Strecke' : `${w.orte.length} Orte an der Strecke`),
-        el('ul', { class: 'orte', tabindex: '0', 'aria-label': 'Orte an der Strecke' }, w.orte.map(o => el('li', { class: `ort${o.art === 'village' ? '' : ' stadt'}` },
+      w.orte.length ? el('details', { id: 'orte' }, el('summary', {}, orteTitel(w.orte.length, false)),
+        el('ul', { class: 'orte', tabindex: '0', 'aria-label': 'Orte an der Strecke' }, w.orte.map(o => el('li', { class: 'ort stadt' },
           el('span', { class: 'zeit' }, o.uhrzeit), el('span', {}, o.name),
-          el('span', { class: 'wetter', title: o.wetter.zustand }, `${o.wetter.icon} ${Math.round(o.wetter.temperatur_c) || 0} °C`)))))
-        : w.orteStand === 'laden' ? p('leer', 'Orte werden geladen …') : w.orteStand === 'fehler' ? p('leer', 'Orte sind gerade nicht abrufbar.') : ''), halt(w.ziel));
-    if (offen && $('orte')) $('orte').open = true;
+          el('span', { class: 'wetter', title: o.wetter.zustand }, `${o.wetter.icon} ${Math.round(o.wetter.temperatur_c) || 0} °C`)))),
+        el('button', { type: 'button', class: 'zuklappen' }, 'Orte zuklappen'))
+        : w.orteStand === 'laden' ? p('leer', 'Orte werden geladen …') : w.orteStand === 'fehler' ? p('leer', 'Orte sind gerade nicht abrufbar.') : p('leer', 'Keine größeren Orte an der Strecke.')), halt(w.ziel));
+    const orte = $('orte');
+    if (!orte) return;
+    orte.addEventListener('toggle', () => { orte.firstChild.textContent = orteTitel(w.orte.length, orte.open); });
+    orte.querySelector('.zuklappen').addEventListener('click', () => { orte.open = false; orte.firstChild.focus(); });
+    if (offen) orte.open = true;
   },
   raststaetten({ liste, fehler }) {
     if (fehler) return $('rast').replaceChildren(p('leer', 'Raststätten sind gerade nicht abrufbar.'));
@@ -145,6 +151,67 @@ const zeige = {
   }
 };
 
+// ---------- Adressvorschläge beim Tippen (Photon) ----------
+const wahl = { start: null, ziel: null }, schliesse = {};
+function vorschlag(f) {
+  const p = f.properties, istOrt = ['city', 'district', 'locality', 'county'].includes(p.type);
+  const strasse = p.street && p.housenumber ? `${p.street} ${p.housenumber}` : p.street;
+  // Benannte Orte wie "Köln Hauptbahnhof" behalten ihren Namen, Adressen bestehen aus Straße und Nummer
+  const titel = p.name || strasse, stadt = [p.postcode, p.city || p.county].filter(Boolean).join(' ');
+  if (!titel) return null;
+  return { titel, geometry: f.geometry, properties: p,
+    zusatz: istOrt ? [p.city !== p.name && p.city, p.state].filter(Boolean).join(', ') : [p.name && strasse !== p.name && strasse, stadt].filter(Boolean).join(', '),
+    text: istOrt ? [titel, p.city !== p.name && p.city].filter(Boolean).join(', ') : [titel, stadt].filter(Boolean).join(', ') };
+}
+function autovervollstaendigung(id) {
+  const feld = $(id), liste = $(`${id}-liste`);
+  let eintraege = [], aktiv = -1, warten, abbruch;
+  const zu = schliesse[id] = () => {
+    clearTimeout(warten); abbruch?.abort(); eintraege = []; aktiv = -1; liste.hidden = true; liste.replaceChildren();
+    feld.setAttribute('aria-expanded', 'false'); feld.removeAttribute('aria-activedescendant');
+  };
+  const markiere = i => {
+    aktiv = i;
+    [...liste.children].forEach((li, n) => li.setAttribute('aria-selected', String(n === i)));
+    i < 0 ? feld.removeAttribute('aria-activedescendant') : feld.setAttribute('aria-activedescendant', `${id}-v${i}`);
+  };
+  const nimm = i => { const v = eintraege[i]; feld.value = v.text; wahl[id] = v; zu(); if (id === 'start' && !$('ziel').value) $('ziel').focus(); };
+  feld.addEventListener('input', () => {
+    zu();
+    const text = feld.value.trim();
+    if (text.length < 3) return;
+    warten = setTimeout(async () => {                                 // erst nach einer kurzen Tipppause anfragen
+      const dieser = abbruch = new AbortController();
+      try {
+        const q = new URLSearchParams({ q: text, limit: 10, lang: 'de', bbox: '5.8,47.2,15.1,55.1' });
+        const r = await fetch(`https://photon.komoot.io/api/?${q}`, { signal: dieser.signal });
+        if (!r.ok) return;
+        const daten = await r.json(), gesehen = new Set();
+        if (dieser.signal.aborted) return;
+        eintraege = daten.features.filter(f => f.properties.countrycode === 'DE').map(vorschlag).filter(Boolean)
+          .filter(v => { const k = `${v.titel}|${v.zusatz}`.toLowerCase(); return !gesehen.has(k) && gesehen.add(k); })
+          .filter((v, _, alle) => v.zusatz || !alle.some(x => x.zusatz && x.titel === v.titel)).slice(0, 5);  // "Regen" neben "Regen, Bayern" wäre doppelt
+      } catch { return; }                                             // ohne Vorschläge geht die Eingabe weiter von Hand
+      if (!eintraege.length) return;
+      liste.replaceChildren(...eintraege.map((v, i) => {
+        const li = el('li', { id: `${id}-v${i}`, role: 'option', 'aria-selected': 'false' }, v.titel, v.zusatz ? el('small', {}, v.zusatz) : '');
+        li.addEventListener('pointerdown', e => e.preventDefault());  // Feld behält den Fokus
+        li.addEventListener('click', () => nimm(i));
+        return li;
+      }));
+      liste.hidden = false; feld.setAttribute('aria-expanded', 'true');
+    }, 300);
+  });
+  feld.addEventListener('keydown', e => {
+    if (!eintraege.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = eintraege.length; markiere(e.key === 'ArrowDown' ? (aktiv + 1) % n : (aktiv <= 0 ? n : aktiv) - 1); }
+    else if (e.key === 'Enter' && aktiv >= 0) { e.preventDefault(); nimm(aktiv); }
+    else if (e.key === 'Escape') { e.preventDefault(); zu(); }
+  });
+  feld.addEventListener('blur', zu);
+}
+autovervollstaendigung('start'); autovervollstaendigung('ziel');
+
 // ---------- Strecke prüfen ----------
 let worker, fertig = false, spritEbene;
 function zuruecksetzen() {
@@ -155,16 +222,16 @@ function zuruecksetzen() {
   for (const id of ['fahrt', 'verkehr', 'rast']) $(id).replaceChildren(p('leer', 'Wird geladen …'));
 }
 $('suche').addEventListener('submit', e => {
-  e.preventDefault(); zuruecksetzen();
+  e.preventDefault(); zuruecksetzen(); schliesse.start(); schliesse.ziel();
   worker = new Worker('worker.js', { type: 'module' });
   worker.onmessage = ({ data }) => zeige[data.schritt](data.daten);
   worker.onerror = () => zeige.fehler({ bei: 'strecke', text: 'Die Berechnung konnte nicht gestartet werden. Bitte die Seite neu laden.' });
-  worker.postMessage({ typ: 'strecke', start: $('start').value.trim(), ziel: $('ziel').value.trim() });
+  worker.postMessage({ typ: 'strecke', start: $('start').value.trim(), ziel: $('ziel').value.trim(), startWahl: wahl.start, zielWahl: wahl.ziel });
 });
 // Neue Eingabe: Ergebnis und Bestätigung gelten nicht mehr
-for (const id of ['start', 'ziel']) $(id).addEventListener('input', () => { if (worker) zuruecksetzen(); });
-$('tauschen').addEventListener('click', () => { [$('start').value, $('ziel').value] = [$('ziel').value, $('start').value]; if (worker) zuruecksetzen(); });
-$('beispiel').addEventListener('click', () => { $('start').value = 'Bahnhofplatz 9, 90443 Nürnberg'; $('ziel').value = 'Bayerstraße 10A, 80335 München'; $('suche').requestSubmit(); });
+for (const id of ['start', 'ziel']) $(id).addEventListener('input', () => { wahl[id] = null; if (worker) zuruecksetzen(); });
+$('tauschen').addEventListener('click', () => { [$('start').value, $('ziel').value] = [$('ziel').value, $('start').value]; [wahl.start, wahl.ziel] = [wahl.ziel, wahl.start]; if (worker) zuruecksetzen(); });
+$('beispiel').addEventListener('click', () => { wahl.start = wahl.ziel = null; $('start').value = 'Bahnhofplatz 9, 90443 Nürnberg'; $('ziel').value = 'Bayerstraße 10A, 80335 München'; $('suche').requestSubmit(); });
 
 // ---------- Spritpreise: erst nach ausdrücklicher Bestätigung ----------
 function spritBereit() {

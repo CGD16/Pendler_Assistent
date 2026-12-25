@@ -15,10 +15,10 @@
   <div class="innen">
     <h1>Pendler-Assistent</h1>
     <p>Verkehr, Wetter und Tankstopps, bevor du losfährst.</p>
-    <form id="suche" autocomplete="on">
-      <label>Start<input id="start" name="start" required maxlength="200" placeholder="Straße 1, 90443 Nürnberg"></label>
+    <form id="suche" autocomplete="off">
+      <div class="feld"><label for="start">Start</label><input id="start" name="start" required maxlength="200" placeholder="Straße 1, 90443 Nürnberg" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="start-liste"><ul id="start-liste" class="vorschlaege" role="listbox" aria-label="Vorschläge für Start" hidden></ul></div>
       <button type="button" id="tauschen" class="leise" aria-label="Start und Ziel tauschen" title="Start und Ziel tauschen">⇄</button>
-      <label>Ziel<input id="ziel" name="ziel" required maxlength="200" placeholder="Straße 1, 80335 München"></label>
+      <div class="feld"><label for="ziel">Ziel</label><input id="ziel" name="ziel" required maxlength="200" placeholder="Straße 1, 80335 München" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ziel-liste"><ul id="ziel-liste" class="vorschlaege" role="listbox" aria-label="Vorschläge für Ziel" hidden></ul></div>
       <button type="submit" id="los">Strecke prüfen</button>
     </form>
     <p class="beispiel">Nur zum Ausprobieren? <button type="button" id="beispiel" class="link">Nürnberg → München laden</button></p>
@@ -65,7 +65,7 @@
 <footer class="innen">
   <p>Alle Angaben ohne Gewähr. Das Wetter ist eine Vorhersage, keine amtliche Warnung. Verkehrsmeldungen gibt es nur für Autobahnen.</p>
   <p>Daten: © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap-Mitwirkende</a> (ODbL) über Photon, OSRM und Overpass · <a href="https://autobahn.api.bund.dev" rel="noopener">Autobahn-API</a> · <a href="https://open-meteo.com" rel="noopener">Open-Meteo</a> (CC BY 4.0) · <a href="https://www.tankerkoenig.de" rel="noopener">Tankerkönig</a> (CC BY 4.0)</p>
-  <p>Datenschutz: Die Seite hat keinen eigenen Server. Dein Browser sendet Adressen und Streckenpunkte direkt an die genannten Dienste. Adressen werden nicht gespeichert.</p>
+  <p>Datenschutz: Die Seite hat keinen eigenen Server. Dein Browser sendet Adressen und Streckenpunkte direkt an die genannten Dienste, für die Vorschläge schon beim Tippen ab 3 Zeichen an Photon. Adressen werden nicht gespeichert.</p>
 </footer>
 <noscript><p class="innen">Diese Seite braucht JavaScript.</p></noscript>
 <script src="vendor/leaflet/leaflet.js"></script>

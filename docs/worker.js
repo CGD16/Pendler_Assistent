@@ -23,18 +23,21 @@ async function node(name, items) {
 }
 
 // ---------- Adresssuche mit Photon, umgeformt in das Format der n8n-Nodes ----------
-async function suche(text) {
-  const q = new URLSearchParams({ q: text, limit: 5, lang: 'de', bbox: '5.8,47.2,15.1,55.1' });
-  const antwort = await http({ url: `https://photon.komoot.io/api/?${q}` });
-  const f = (antwort.features || []).find(x => x.properties.countrycode === 'DE');
+async function suche(text, gewaehlt) {
+  const f = gewaehlt || await finde(text);                            // ausgewählter Vorschlag: genau dieser Punkt
   if (!f) return { json: { features: [] } };
   const p = f.properties, istOrt = ['city', 'district', 'locality', 'county'].includes(p.type);
-  const name = p.street && p.housenumber ? `${p.street} ${p.housenumber}` : p.name || p.street;
+  const name = gewaehlt?.titel || (p.street && p.housenumber ? `${p.street} ${p.housenumber}` : p.name || p.street);
   const ort = p.city || (istOrt ? p.name : p.county) || p.name;
   return { json: { features: [{ geometry: f.geometry, properties: {
     label: [...new Set([name, ort].filter(Boolean))].join(', '), name, locality: ort, county: p.county, borough: p.district, neighbourhood: p.name,
     postalcode: istOrt ? null : p.postcode, layer: istOrt ? 'locality' : 'address', match_type: 'exact', confidence: 1
   } }] } };
+}
+async function finde(text) {
+  const q = new URLSearchParams({ q: text, limit: 5, lang: 'de', bbox: '5.8,47.2,15.1,55.1' });
+  const antwort = await http({ url: `https://photon.komoot.io/api/?${q}` });
+  return (antwort.features || []).find(x => x.properties.countrycode === 'DE');
 }
 
 // ---------- Route mit OSRM, umgeformt in das Format von OpenRouteService ----------
@@ -75,10 +78,10 @@ async function berechneRoute([a, b]) {
   return { json: { features: [{ geometry: { type: 'LineString', coordinates: idx.map(i => c[i]) }, properties: { summary: { distance, duration }, segments: [{ steps }] } }] } };
 }
 
-async function strecke({ start, ziel }) {
+async function strecke({ start, ziel, startWahl, zielWahl }) {
   out.Eingabe = [{ json: { start, ziel, strecke_bestaetigt: false } }];
   melde('status', 'Adressen werden gesucht …');
-  const gefunden = await Promise.all([suche(start), suche(ziel)]);
+  const gefunden = await Promise.all([suche(start, startWahl), suche(ziel, zielWahl)]);
   const [sz] = await node('Start/Ziel', gefunden);
   melde('adressen', sz.json.adressen);
 
@@ -97,7 +100,8 @@ async function strecke({ start, ziel }) {
   melde('status', 'Orte und Raststätten werden geladen. Das kann bis zu einer Minute dauern, wenn OpenStreetMap ausgelastet ist.');
 
   const o = (await orte)[0].json;
-  const mitOrten = [{ json: { ...verkehr[0].json, abschnitte: verkehr[0].json.abschnitte.map((a, n) => ({ ...a, orte: o.abschnitte[n]?.orte || [] })) } }];
+  // Dörfer weglassen: Ortsliste und Wetterwarnungen nennen nur Städte
+  const mitOrten = [{ json: { ...verkehr[0].json, abschnitte: verkehr[0].json.abschnitte.map((a, n) => ({ ...a, orte: (o.abschnitte[n]?.orte || []).filter(x => x.art !== 'village') })) } }];
   melde('wetter', { ...(await node('Wetter', mitOrten))[0].json.wetter, orteStand: o.orteFehler ? 'fehler' : 'da' });
   await rast;
   melde('fertig');
