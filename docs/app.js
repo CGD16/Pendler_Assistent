@@ -19,20 +19,26 @@ $('sorte').value = auto.sorte; $('verbrauch').value = auto.verbrauch; $('liter')
 let letzteAnfrage = lies('anfrage', 0), bereiche = lies('bereiche', []);
 
 // ---------- Karte ----------
-addEventListener('resize', () => { if (karte && linie.length) { karte.invalidateSize(); karte.fitBounds(L.latLngBounds(linie), { padding: [24, 24] }); } });
-let karte, ebene, linie = [], cum = [], gesamtKm = 0;
+let ebene, linie = [], cum = [], gesamtKm = 0;
 function zeigeKarte(coords, km) {
   linie = coords.map(c => [c[1], c[0]]); gesamtKm = km; cum = [0];
   for (let i = 1; i < linie.length; i++) cum.push(cum[i - 1] + L.latLng(linie[i - 1]).distanceTo(linie[i]));
-  if (!karte) {
-    karte = L.map('karte', { scrollWheelZoom: false });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap-Mitwirkende' }).addTo(karte);
-  }
   ebene?.remove(); ebene = L.layerGroup().addTo(karte);
   L.polyline(linie, { color: '#fff', weight: 8, opacity: .9 }).addTo(ebene);
   L.polyline(linie, { color: '#1251a3', weight: 5 }).addTo(ebene);
-  karte.invalidateSize(); karte.fitBounds(L.latLngBounds(linie), { padding: [24, 24] });
+  ausrichten();
 }
+// Die Karte ist immer da: ohne Strecke zeigt sie Deutschland
+const DEUTSCHLAND = [[47.3, 5.9], [55.0, 15.0]];
+const karte = L.map('karte', { scrollWheelZoom: false });
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap-Mitwirkende' }).addTo(karte);
+function ausrichten() {
+  karte.invalidateSize({ animate: false });
+  karte.fitBounds(linie.length ? L.latLngBounds(linie) : DEUTSCHLAND, { padding: linie.length ? [24, 24] : [0, 0], animate: false });
+}
+ausrichten();
+let breite = innerWidth;                                              // auf dem Handy ändert Scrollen nur die Höhe
+addEventListener('resize', () => { if (innerWidth !== breite) { breite = innerWidth; ausrichten(); } });
 function index(km) { const d = km / gesamtKm * cum[cum.length - 1]; const i = cum.findIndex(c => c >= d); return i < 0 ? linie.length - 1 : i; }
 function pin(pos, zeichen, titel) {
   L.marker(pos, { title: titel, alt: titel, icon: L.divIcon({ className: '', html: el('span', { class: 'pin' }, zeichen), iconSize: [26, 26] }) })
@@ -56,7 +62,7 @@ const zeige = {
   },
   route(r) {
     min = r.min; km = r.km;
-    $('ergebnis').hidden = false; fakten(); zeigeKarte(r.linie, r.km);
+    $('ergebnis').classList.remove('nur-karte'); fakten(); zeigeKarte(r.linie, r.km);
     pin(linie[0], 'S', `Start: ${adressen.start.label}`); pin(linie[linie.length - 1], 'Z', `Ziel: ${adressen.ziel.label}`);
     spritBereit();
   },
@@ -143,7 +149,8 @@ const zeige = {
 let worker, fertig = false, spritEbene;
 function zuruecksetzen() {
   worker?.terminate(); worker = null; fertig = false; spritEbene?.remove(); spritEbene = null;
-  for (const id of ['status', 'fehler', 'ergebnis']) $(id).hidden = true;
+  for (const id of ['status', 'fehler']) $(id).hidden = true;
+  $('ergebnis').classList.add('nur-karte'); ebene?.remove(); ebene = null; linie = []; ausrichten();
   $('preise').replaceChildren();
   for (const id of ['fahrt', 'verkehr', 'rast']) $(id).replaceChildren(p('leer', 'Wird geladen …'));
 }

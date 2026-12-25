@@ -50,6 +50,12 @@ h3 { margin: 0 0 .7rem; font-size: 1.2rem; }
 .rechts { position: sticky; top: 1rem; }
 #karte { height: min(42rem, calc(100vh - 2rem)); border-radius: .6rem; background: var(--linie); z-index: 0; }
 
+/* Vor der ersten Suche: nur die Karte, über die ganze Breite */
+.nur-karte { padding-top: 1.25rem; }
+.nur-karte .kopf, .nur-karte .links { display: none; }
+.nur-karte .spalten { grid-template-columns: minmax(0, 1fr); }
+.nur-karte .rechts { position: static; }
+
 /* Fahrplan: Start, aufklappbare Orte, Ziel */
 .halt, .ort { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr) auto; gap: .75rem; align-items: baseline; }
 .zeit { font-variant-numeric: tabular-nums; }
@@ -89,6 +95,7 @@ footer { padding-block: 2rem; color: var(--leise); font-size: .875rem; }
   .spalten { grid-template-columns: minmax(0, 1fr); }
   .rechts { position: static; order: -1; }
   #karte { height: 18rem; }
+  .nur-karte #karte { height: min(30rem, 65vh); }
 }
 @media (max-width: 40rem) {
   #suche { grid-template-columns: minmax(0, 1fr) auto; }
