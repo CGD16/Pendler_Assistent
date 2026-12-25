@@ -189,23 +189,39 @@ function zeigeCo2() {
 let oeffis = null, oeffiAbbruch;                                      // null: lädt noch, 'fehler' oder Liste
 $('personen').value = lies('personen', 1);
 $('personen').addEventListener('input', () => { if ($('personen').checkValidity()) { merke('personen', +$('personen').value); zeigeOeffis(); } });
+// Vorschlag für die Wunschzeit: nächster Werktag, Abfahrt 7 Uhr oder Ankunft 8 Uhr
+const alsEingabe = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+$('wann').addEventListener('change', () => {
+  const jetzt = $('wann').value === 'jetzt';
+  $('wann-zeit').hidden = $('zeit-suchen').hidden = jetzt; $('zeitpunkt').required = !jetzt;
+  if (jetzt) return ladeOeffis();
+  const d = new Date();
+  $('zeitpunkt').min = alsEingabe(d);
+  do d.setDate(d.getDate() + 1); while ([0, 6].includes(d.getDay()));
+  d.setHours($('wann').value === 'an' ? 8 : 7, 0, 0, 0);
+  if (!$('zeitpunkt').value || !zeitGeaendert) $('zeitpunkt').value = alsEingabe(d);
+});
+let zeitGeaendert = false;
+$('zeitpunkt').addEventListener('input', () => { zeitGeaendert = true; });
+$('reisezeit').addEventListener('submit', e => { e.preventDefault(); if (linie.length && $('wann').value !== 'jetzt') ladeOeffis(); });   // eine Anfrage je Klick
 async function ladeOeffis() {
   oeffiAbbruch?.abort(); oeffis = null; zeigeOeffis();
   const dieser = oeffiAbbruch = new AbortController();
   let ergebnis;
-  try { ergebnis = await verbindungen(linie[0], linie[linie.length - 1], dieser.signal); } catch { ergebnis = 'fehler'; }
+  const wann = $('wann').value, zeit = wann === 'jetzt' ? new Date() : new Date($('zeitpunkt').value);
+  try { ergebnis = await verbindungen(linie[0], linie[linie.length - 1], { zeit, ankunft: wann === 'an' }, dieser.signal); } catch { ergebnis = 'fehler'; }
   if (!dieser.signal.aborted) { oeffis = ergebnis; zeigeOeffis(); }
 }
 function zeigeOeffis() {
   if (!linie.length) return;
   $('vergleich').replaceChildren();
   if (!Array.isArray(oeffis)) return $('oeffis').replaceChildren(p('leer', oeffis ? 'Verbindungen sind gerade nicht abrufbar.' : 'Verbindungen werden geladen …'));
-  if (!oeffis.length) return $('oeffis').replaceChildren(p('leer', 'Keine Verbindung mit höchstens 30 Minuten Fußweg zur Haltestelle gefunden.'));
+  if (!oeffis.length) return $('oeffis').replaceChildren(p('leer', 'Keine Verbindung zu dieser Zeit mit höchstens 30 Minuten Fußweg zur Haltestelle gefunden.'));
   const heute = new Date().toDateString(), uhr = d => d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  const tag = d => d.toDateString() === heute ? '' : `${d.toLocaleDateString('de-DE', { weekday: 'short' })} `;
+  const tag = d => d.toDateString() === heute ? '' : `${d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })} `;
   const offen = [...$('oeffis').querySelectorAll('details')].map(d => d.open);
   $('oeffis').replaceChildren(...oeffis.map((v, i) => {
-    const d = el('details', { class: 'verbindung' }, el('summary', {}, el('span', { class: 'zeit' }, `${tag(v.ab)}${uhr(v.ab)} – ${uhr(v.an)}`), el('small', {}, [dauer(v.min), v.umstiege ? `${v.umstiege}× umsteigen` : 'ohne Umstieg', v.kg == null ? 'CO₂ unbekannt' : `${zahl(v.kg)} kg CO₂`].join(' · ')),
+    const d = el('details', { class: 'verbindung' }, el('summary', {}, el('span', { class: 'zeit' }, `${tag(v.ab)}${uhr(v.ab)} – ${uhr(v.an)}`), el('small', {}, [dauer(v.min), v.umstiege ? `${v.umstiege}× umsteigen` : 'ohne Umstieg'].join(' · ')),
       el('small', {}, v.linien.map(t => `${t.icon} ${t.name}${t.spaet > 0 ? ` (+${t.spaet} min)` : ''}`).join(' → '))),
       el('ul', { class: 'liste' }, v.teile.filter(t => !t.zuFuss || t.min > 0).map(t => el('li', {}, el('span', { class: 'zeit' }, uhr(t.ab)), ` ${t.icon} `, t.zuFuss ? `${t.min} min zu Fuß` : el('strong', {}, t.name),
         t.zuFuss ? '' : p('', `${t.von} → ${t.nach}, an ${uhr(t.an)}`)))));
@@ -217,8 +233,8 @@ function zeigeOeffis() {
   if (!v || auto == null) return;
   const jeKopf = auto / n, weniger = jeKopf - v.kg, max = Math.max(jeKopf, v.kg);
   const balken = (name, kg, klasse) => el('div', { class: `balken ${klasse}` }, el('span', {}, name), el('strong', {}, `${zahl(kg)} kg`), el('i', { style: `width:${Math.max(1, kg / max * 100)}%` }));
-  $('vergleich').replaceChildren(balken(n > 1 ? `Auto, je Person bei ${n}` : 'Auto, allein', jeKopf, 'auto'), balken('Bahn und Bus', v.kg, 'oeffi'),
-    p(weniger > 0 ? 'ruhig' : 'leer', weniger > 0 ? `Mit Bahn und Bus sparst du ${zahl(weniger)} kg CO₂, das sind ${Math.round(weniger / jeKopf * 100)} % weniger.` : 'Mit dem Auto entsteht hier je Person nicht mehr CO₂ als mit Bahn und Bus.'));
+  $('vergleich').replaceChildren(balken(n > 1 ? `Auto, je Person bei ${n}` : 'Auto, allein', jeKopf, 'auto'), balken('Öffis', v.kg, 'oeffi'),
+    p(weniger > 0 ? 'ruhig' : 'leer', weniger > 0 ? `Mit den Öffis sparst du auf dieser Fahrt ${zahl(weniger)} kg CO₂, das sind ${Math.round(weniger / jeKopf * 100)} % weniger.` : 'Mit dem Auto entsteht hier je Person nicht mehr CO₂ als mit den Öffis.'));
 }
 // Auto mit Herstellung von Kraftstoff oder Strom, sonst wäre der Vergleich mit der Bahn nicht fair
 function autoGesamt() {

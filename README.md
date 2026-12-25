@@ -146,7 +146,7 @@ python3 scripts/autos_build.py
 
 ### Bahn und Bus
 
-Verbindungen kommen von [Transitous](https://transitous.org), eine Anfrage pro Strecke. Der Dienst ist frei für nicht kommerzielle Open-Source-Projekte. Die [Nutzungsregeln](https://transitous.org/api/) verlangen unter anderem einen Link auf die Quellen und eine Kontaktmöglichkeit auf der Webseite, und ab 720 Anfragen am Tag eine Absprache.
+Verbindungen kommen von [Transitous](https://transitous.org), eine Anfrage pro Strecke und pro Suche mit Wunschzeit (Abfahrt ab, Ankunft bis). Der Dienst ist frei für nicht kommerzielle Open-Source-Projekte. Die [Nutzungsregeln](https://transitous.org/api/) verlangen unter anderem einen Link auf die Quellen und eine Kontaktmöglichkeit auf der Webseite, und ab 720 Anfragen am Tag eine Absprache.
 
 Der CO₂-Vergleich gilt je Person und enthält die Herstellung von Kraftstoff und Strom ([Umweltbundesamt, 2024](https://www.umweltbundesamt.de/themen/verkehr/emissionsdaten)): Fernzug 26, Fernbus 30, Straßen-, Stadt- und U-Bahn 42, Nahverkehrszug 44 und Linienbus 90 g je Personenkilometer.
 
