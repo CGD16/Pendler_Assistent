@@ -1,5 +1,5 @@
 // Rechnet im Hintergrund, damit die Seite bedienbar bleibt. Nutzt denselben Code wie die n8n-Nodes.
-import { nodes } from './nodes.js?v=b6b0164d';
+import { nodes } from './nodes.js?v=ace1719f';
 
 const out = {};
 const melde = (schritt, daten) => postMessage({ schritt, daten });
@@ -23,6 +23,14 @@ async function node(name, items) {
 }
 
 // ---------- Adresssuche mit Photon, umgeformt in das Format der n8n-Nodes ----------
+// Freie Eingabe ist nur eindeutig, wenn Postleitzahl oder Ort dabeisteht. "Hauptstraße 5" gibt es überall.
+const worte = s => String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').split(/[^a-z0-9]+/).filter(w => w.length >= 3);
+function eindeutig(text, p) {
+  const t = worte(text), name = worte(p.name);
+  return /\b\d{5}\b/.test(text) || [p.city, p.district, p.locality].flatMap(worte).some(w => t.includes(w))
+    || (p.type !== 'street' && !p.city && name.some(w => t.includes(w)))                  // der Ort selbst
+    || (p.type === 'house' && name.length > 1 && name.every(w => t.includes(w)));         // z. B. "Flughafen München"
+}
 async function suche(text, gewaehlt) {
   const f = gewaehlt || await finde(text);                            // ausgewählter Vorschlag: genau dieser Punkt
   if (!f) return { json: { features: [] } };
@@ -31,7 +39,7 @@ async function suche(text, gewaehlt) {
   const ort = p.city || (istOrt ? p.name : p.county) || p.name;
   return { json: { features: [{ geometry: f.geometry, properties: {
     label: [...new Set([name, ort].filter(Boolean))].join(', '), name, locality: ort, county: p.county, borough: p.district, neighbourhood: p.name,
-    postalcode: istOrt ? null : p.postcode, layer: istOrt ? 'locality' : 'address', match_type: 'exact', confidence: 1
+    postalcode: istOrt ? null : p.postcode, layer: istOrt ? 'locality' : 'address', match_type: gewaehlt || eindeutig(text, p) ? 'exact' : 'fallback', confidence: 1
   } }] } };
 }
 async function finde(text) {
@@ -133,7 +141,7 @@ async function strecke({ start, ziel, startWahl, zielWahl }) {
   melde('fertig');
 }
 
-// Wird nur nach dem Klick auf "Strecke stimmt" aufgerufen
+// Läuft nach "Strecke prüfen" automatisch (nur bei eindeutigem Start und Ziel) oder über "Preise laden"
 async function tanken({ speicher, key, dienst }) {
   out.Eingabe[0].json.strecke_bestaetigt = true;
   out['Preisspeicher lesen'] = [{ json: speicher }];

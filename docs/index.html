@@ -8,7 +8,7 @@
 <meta name="description" content="CO₂, Bahn und Bus, Verkehr, Wetter, Raststätten und Spritpreise für deine Strecke, bevor du losfährst.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231251a3'/%3E%3Cpath d='M13 27 15 5h2l2 22' fill='none' stroke='white' stroke-width='2.6'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="style.css?v=b6b0164d">
+<link rel="stylesheet" href="style.css?v=ace1719f">
 </head>
 <body>
 <header class="schild">
@@ -49,7 +49,7 @@
         <section aria-labelledby="t-verkehr"><h3 id="t-verkehr">Verkehr</h3><p id="verkehr-hinweis" class="klein" hidden></p><div id="verkehr"></div><p class="klein"><button type="button" id="verkehr-neu" class="link" hidden>Verkehr aktualisieren</button></p></section>
         <section aria-labelledby="t-sprit"><h3 id="t-sprit">Günstig tanken</h3>
           <form id="sprit">
-            <p id="sprit-info">Stimmen Start und Ziel? Erst dann werden Preise abgefragt. Das schont den kostenlosen Dienst Tankerkönig.</p>
+            <p id="sprit-info">Die Preise laden automatisch, höchstens eine Anfrage alle 5 Minuten. Das schont den kostenlosen Dienst Tankerkönig.</p>
             <div class="felder" id="tankfelder">
               <label>Kraftstoff<select id="sorte"><option>E10</option><option>E5</option><option>Diesel</option></select></label>
               <label>Verbrauch (l/100 km)<input id="verbrauch" type="number" min="1" max="40" step="0.1" required></label>
@@ -59,7 +59,7 @@
               <label>Eigener API-Key<input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="00000000-0000-…"></label>
               <p class="klein">Kostenlos bei <a href="https://creativecommons.tankerkoenig.de" rel="noopener">Tankerkönig</a>. Er bleibt nur in diesem Browser gespeichert und wird ausschließlich an Tankerkönig gesendet. <button type="button" id="key-weg" class="link">Key löschen</button></p>
             </details>
-            <button type="submit" id="bestaetigen">Strecke stimmt, Preise laden</button>
+            <button type="submit" id="bestaetigen">Preise laden</button>
           </form>
           <div id="preise" aria-live="polite"></div>
         </section>
@@ -78,6 +78,6 @@
 </footer>
 <noscript><p class="innen">Diese Seite braucht JavaScript.</p></noscript>
 <script src="vendor/leaflet/leaflet.js"></script>
-<script type="module" src="app.js?v=b6b0164d"></script>
+<script type="module" src="app.js?v=ace1719f"></script>
 </body>
 </html>

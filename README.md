@@ -25,7 +25,7 @@ Google Maps leitet dich *während* der Fahrt. Der Pendler-Assistent beantwortet 
 
 ## Webseite
 
-Die Seite in `docs/` läuft komplett im Browser, ohne n8n und ohne Server. Sie zeigt Karte, Verkehr, Wetter mit aufklappbarer Ortsliste, Raststätten und, nach Bestätigung der Strecke, Spritpreise.
+Die Seite in `docs/` läuft komplett im Browser, ohne n8n und ohne Server. Sie zeigt Karte, Verkehr, Wetter mit aufklappbarer Ortsliste, Raststätten und Spritpreise. Die Preise laden automatisch, wenn Start und Ziel eindeutig gefunden wurden, höchstens eine Anfrage alle 5 Minuten.
 
 - **Keine Keys nötig** für Route, Verkehr, Wetter und Raststätten. Spritpreise laufen über den Zwischendienst in `proxy/`, ein eigener Tankerkönig-Key ist freiwillig und bleibt im Browser.
 - **Adressvorschläge** beim Tippen, ab 3 Zeichen über Photon.

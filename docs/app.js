@@ -1,7 +1,7 @@
 // Oberfläche. Gerechnet wird in worker.js.
-import { PREISDIENST } from './config.js?v=b6b0164d';
-import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=b6b0164d';
-import { verbindungen, puenktlich, ankunftStatus } from './oeffis.js?v=b6b0164d';
+import { PREISDIENST } from './config.js?v=ace1719f';
+import { ladeAutos, autoMitId, sucheAutos, jahrgaenge, kraftstoff, fuerStrecke, mitVerbrauch, gesamt } from './co2.js?v=ace1719f';
+import { verbindungen, puenktlich, ankunftStatus } from './oeffis.js?v=ace1719f';
 const $ = id => document.getElementById(id);
 const zahl = (x, n = 1) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: n, minimumFractionDigits: n === 1 ? 0 : n });
 const dauer = min => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
@@ -129,7 +129,7 @@ const zeige = {
     if (!r.fehler) for (const x of r.liste) pin(linie[index(x.km)], x.tanken.length ? '⛽' : '🔌', x.name);
     zeigeRast();
   },
-  bereit() { fertig = true; spritBereit(); },
+  bereit() { fertig = true; spritBereit(); if (!$('bestaetigen').disabled && $('sprit').checkValidity()) ladePreise(true); },
   fertig() { $('status').hidden = true; },
   anfrage() { letzteAnfrage = Date.now(); merke('anfrage', letzteAnfrage); },
   tanken({ sprit: s, bereich }) {
@@ -204,7 +204,7 @@ function zeigeRast() {
   const mehr = zeilen.length > 6 ? el('details', {}, el('summary', {}, `${zeilen.length - 6} weitere`), el('ul', { class: 'liste' }, zeilen.slice(6))) : '';
   if (mehr && offen) mehr.open = true;
   $('rast').replaceChildren(...[el('ul', { class: 'liste' }, zeilen.slice(0, 6)), mehr,
-    !zeigen || !rast.liste.some(r => r.tanken.length) ? '' : !werte ? p('klein', 'Preise erscheinen hier, sobald du sie unter „Günstig tanken“ geladen hast.')
+    !zeigen || !rast.liste.some(r => r.tanken.length) ? '' : !werte ? p('klein', 'Preise erscheinen hier, sobald sie unter „Günstig tanken“ geladen sind.')
       : p('klein', `Spritpreise Stand ${uhr(preise.stand)} Uhr, Sorte und Menge aus „Günstig tanken“.${geschaetzt ? ' Geschätzt heißt: Durchschnitt der Raststätten oder Autohöfe mit bekanntem Preis auf dieser Strecke.' : ''}`)].filter(Boolean));
 }
 $('liter').addEventListener('input', zeigeRast);
@@ -452,7 +452,7 @@ function zuruecksetzen() {
 }
 $('suche').addEventListener('submit', e => {
   e.preventDefault(); zuruecksetzen(); for (const zu of Object.values(schliesse)) zu();
-  worker = new Worker('worker.js?v=b6b0164d', { type: 'module' });
+  worker = new Worker('worker.js?v=ace1719f', { type: 'module' });
   worker.onmessage = ({ data }) => zeige[data.schritt](data.daten);
   worker.onerror = () => zeige.fehler({ bei: 'strecke', text: 'Die Berechnung konnte nicht gestartet werden. Bitte die Seite neu laden.' });
   worker.postMessage({ typ: 'strecke', start: $('start').value.trim(), ziel: $('ziel').value.trim(), startWahl: wahl.start, zielWahl: wahl.ziel, zeit: wunsch() });
@@ -462,21 +462,22 @@ for (const id of ['start', 'ziel']) $(id).addEventListener('input', () => { wahl
 $('tauschen').addEventListener('click', () => { [$('start').value, $('ziel').value] = [$('ziel').value, $('start').value]; [wahl.start, wahl.ziel] = [wahl.ziel, wahl.start]; if (worker) zuruecksetzen(); });
 $('beispiel').addEventListener('click', () => { wahl.start = wahl.ziel = null; $('start').value = 'Bahnhofplatz 9, 90443 Nürnberg'; $('ziel').value = 'Bayerstraße 10A, 80335 München'; $('suche').requestSubmit(); });
 
-// ---------- Spritpreise: erst nach ausdrücklicher Bestätigung ----------
+// ---------- Spritpreise: automatisch nach "Strecke prüfen", aber nur bei eindeutigem Start und Ziel ----------
 function spritBereit() {
   const sicher = adressen?.start.sicher && adressen?.ziel.sicher;
   $('bestaetigen').disabled = !fertig || !sicher;
   for (const id of ['tankfelder', 'keybereich', 'bestaetigen']) $(id).hidden = ohneSprit();
   if (ohneSprit()) return $('sprit-info').textContent = wagen.antrieb === 'Elektro' ? 'Dein Auto fährt elektrisch. Ladesäulen an der Autobahn stehen weiter unten.' : 'Für Autogas liefert Tankerkönig keine Preise.';
   $('sprit-info').textContent = sicher === false ? 'Start oder Ziel wurde nicht genau gefunden. Bitte die Adresse oben korrigieren, dann lassen sich Preise laden.'
-    : 'Stimmen Start und Ziel? Erst dann werden Preise abgefragt. Das schont den kostenlosen Dienst Tankerkönig.';
+    : 'Die Preise laden automatisch, höchstens eine Anfrage alle 5 Minuten. Das schont den kostenlosen Dienst Tankerkönig.';
 }
-$('sprit').addEventListener('submit', e => {
-  e.preventDefault();
+$('sprit').addEventListener('submit', e => { e.preventDefault(); ladePreise(false); });
+function ladePreise(automatisch) {
   if (ohneSprit()) return;                                            // Elektro und Autogas: keine Anfrage an Tankerkönig
   const key = $('key').value.trim();
   if (!(PREISDIENST && !key) && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key)) {
-    $('keybereich').open = true; $('key').focus();
+    if (automatisch && !key) return;                                  // ohne Preisdienst und Key gibt es nichts zu laden
+    $('keybereich').open = true; if (!automatisch) $('key').focus();
     return $('preise').replaceChildren(p('leer', key ? 'Dieser Key hat nicht das richtige Format.' : 'Für Spritpreise brauchst du einen eigenen Tankerkönig-Key.'));
   }
   merke('key', key); merkeAuto();
@@ -487,5 +488,5 @@ $('sprit').addEventListener('submit', e => {
     letzte_anfrage_s: letzteAnfrage ? Math.round((Date.now() - letzteAnfrage) / 1000) : null,
     config: { fuel_type: $('sorte').value, consumption_l_per_100km: $('verbrauch').value, tank_liters: $('liter').value }
   } });
-});
+}
 $('key-weg').addEventListener('click', () => { $('key').value = ''; try { localStorage.removeItem('pendler.key'); } catch { /* egal */ } });
